@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import journal_cloud as jc
 import journal_security as security
+from trade_journal import SYNC_ERRORS
 
 
 def _bearer(h) -> str:
@@ -182,7 +183,8 @@ class handler(BaseHTTPRequestHandler):
                 creds = security.credentials(payload) if payload.get("token") or payload.get("query_id") else security.load_connection(user_id)
                 result = jc.sync_from_ibkr(token, user_id, creds["token"], creds["query_id"])
                 if not result.get("ok"):
-                    result = {"ok": False, "error": "IBKR sync failed. Check your Flex token and query ID, then retry."}
+                    code = result.get("error_code")
+                    result = {"ok": False, "error": SYNC_ERRORS.get(code, SYNC_ERRORS["fetch"])}
                 _respond(self, 200, result)
             elif action == "import-flex":
                 text = body.decode("utf-8", errors="replace")

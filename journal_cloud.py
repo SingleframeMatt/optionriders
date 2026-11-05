@@ -1328,9 +1328,11 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
                    diagnose: bool = False) -> dict:
     if not ibkr_token or not ibkr_query_id:
         return {"ok": False, "error": "Missing IBKR credentials"}
+    stage = "fetch"
     try:
         started = datetime.now(timezone.utc)
         report = trade_journal.fetch_flex_report(ibkr_token, ibkr_query_id)
+        stage = "parse"
         rows = _parse_flex_and_normalize(report, user_id)
         total_parsed = len(rows)
 
@@ -1338,6 +1340,7 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
         # anything at or before it. Saves the Supabase POST + its response
         # round-trip on the overlapping rows the Flex query re-sends every
         # time (IBKR has no native "since" filter on saved queries).
+        stage = "storage"
         cutoff = _latest_fill_datetime(bearer_token, user_id)
         if cutoff:
             rows = [r for r in rows if (r.get("datetime") or "") > cutoff]
@@ -1355,5 +1358,9 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
         if diagnose:
             out["sections_found"] = _enumerate_flex_sections(report)
         return out
-    except Exception as exc:
-        return {"ok": False, "error": "IBKR sync failed. Check your reporting credentials and try again."}
+    except trade_journal.FlexError as exc:
+        return {"ok": False, "error_code": exc.code}
+    except TimeoutError:
+        return {"ok": False, "error_code": "timeout" if stage == "fetch" else stage}
+    except Exception:
+        return {"ok": False, "error_code": stage}

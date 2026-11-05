@@ -2,6 +2,7 @@
   "version": 2,
   "functions": {
     "api/journal.py": {
+      "maxDuration": 180,
       "includeFiles": "{journal_cloud,journal_chart,journal_security,trade_journal,alpha_vantage}.py"
     }
   },

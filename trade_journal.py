@@ -368,6 +368,30 @@ def import_flex_report(raw_text: str, user_id: str | None = None) -> dict[str, A
 
 FLEX_BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService"
 
+# Public messages are deliberately independent of broker response bodies/URLs.
+SYNC_ERRORS = {
+    "1010": "Use an Activity Flex Query in IBKR; legacy queries are unsupported.",
+    "1011": "IBKR Flex Web Service is inactive. Enable it in IBKR reporting settings.",
+    "1012": "Your IBKR Flex token has expired. Generate a new token in IBKR and save it in Settings.",
+    "1013": "IBKR rejected the connection because of the Flex token's IP restriction. Review that restriction in IBKR.",
+    "1014": "IBKR rejected the query ID. Check your Activity Flex Query ID in Settings.",
+    "1015": "IBKR rejected the Flex token. Copy your current reporting token into Settings.",
+    "1016": "IBKR rejected the reporting account. Check your Flex Web Service account in IBKR.",
+    "1018": "IBKR is limiting requests. Wait one minute before trying again.",
+    "timeout": "IBKR has not finished preparing the report. Please retry in a minute.",
+    "fetch": "Could not retrieve the IBKR report. Please retry shortly.",
+    "parse": "The Flex report could not be read. Check that your query includes the Trades section in XML or CSV format.",
+    "storage": "The report was received, but journal storage could not be updated. Please retry shortly.",
+}
+for _code in ("1001", "1003", "1004", "1005", "1006", "1007", "1008", "1009", "1017", "1019", "1020", "1021"):
+    SYNC_ERRORS[_code] = "IBKR could not prepare the report yet. Please retry shortly."
+
+
+class FlexError(RuntimeError):
+    def __init__(self, code):
+        self.code = code if code in SYNC_ERRORS else "fetch"
+        super().__init__(SYNC_ERRORS[self.code])
+
 
 def _http_get(url: str, timeout: int = 30) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "OptionRiders/TradeJournal"})
@@ -391,13 +415,12 @@ def fetch_flex_report(token: str, query_id: str,
     try:
         send_root = ET.fromstring(send_xml)
     except ET.ParseError as exc:
-        raise RuntimeError(f"SendRequest returned non-XML: {exc}\n{send_xml[:200]}") from exc
+        raise FlexError("fetch") from None
 
     status = (send_root.findtext("Status") or "").strip()
     if status.lower() != "success":
         code = send_root.findtext("ErrorCode") or "?"
-        msg = send_root.findtext("ErrorMessage") or send_xml
-        raise RuntimeError(f"IBKR SendRequest failed ({code}): {msg}")
+        raise FlexError(code.strip())
 
     reference = (send_root.findtext("ReferenceCode") or "").strip()
     base_url = (send_root.findtext("Url") or f"{FLEX_BASE}/GetStatement").strip()
@@ -406,26 +429,26 @@ def fetch_flex_report(token: str, query_id: str,
 
     get_url = f"{base_url}?t={urllib.parse.quote(token)}&q={urllib.parse.quote(reference)}&v=3"
 
-    waited = 0
-    while waited <= max_wait:
-        body = _http_get(get_url)
+    deadline = time.monotonic() + max_wait
+    while time.monotonic() < deadline:
+        body = _http_get(get_url, timeout=max(1, min(30, deadline - time.monotonic())))
         stripped = body.lstrip()
         # If still processing, IBKR returns a small XML with a status code
-        if stripped.startswith("<FlexStatementResponse") or stripped.startswith("<Status"):
+        if stripped.startswith("<"):
             try:
                 r = ET.fromstring(body)
+                if r.tag not in ("FlexStatementResponse", "Status"):
+                    return body
                 code = (r.findtext("ErrorCode") or "").strip()
                 # 1019 = statement generation in progress
                 if code == "1019":
-                    time.sleep(poll_interval)
-                    waited += poll_interval
+                    time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
                     continue
-                msg = r.findtext("ErrorMessage") or body[:200]
-                raise RuntimeError(f"IBKR GetStatement failed ({code}): {msg}")
+                raise FlexError(code)
             except ET.ParseError:
                 pass
         return body
-    raise TimeoutError(f"IBKR GetStatement timed out after {max_wait}s")
+    raise FlexError("timeout")
 
 
 def sync_from_ibkr(token: str | None = None, query_id: str | None = None,

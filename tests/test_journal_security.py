@@ -96,6 +96,13 @@ class JournalSecurityTests(unittest.TestCase):
     def test_import_rejects_xml_entities(self):
         self.assertEqual(request('import-flex',body=b'<!DOCTYPE x [<!ENTITY a "b">]><x/>')[0],400)
 
+    def test_sync_preserves_safe_error_category(self):
+        fake_cloud.sync_from_ibkr.return_value = {'ok': False, 'error_code': '1012', 'error': 'secret-token'}
+        status, data, _ = request('sync', body=b'{"token":"report-token-123","query_id":"123"}')
+        self.assertEqual(status, 200)
+        self.assertIn('expired', data['error'])
+        self.assertNotIn('secret-token', json.dumps(data))
+
     def test_local_limits_and_user_isolation(self):
         for _ in range(2): security.rate_limit('alice','sync','token')
         with self.assertRaises(security.SecurityError) as error: security.rate_limit('alice','sync','token')

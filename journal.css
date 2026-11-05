@@ -1505,3 +1505,6 @@ body.is-private #netPnl {
 }
 #privacyToggle[aria-pressed="true"] { border-color: var(--text-secondary); }
 body.is-account-loading > section, body.is-account-loading > .journal-plan-grid { visibility: hidden; }
+.sync-notice { margin: 12px 0; padding: 12px 16px; border: 1px solid #444856; border-radius: 8px; background: #171b27; color: #e5e7eb; line-height: 1.5; overflow-wrap: anywhere; }
+.sync-notice.is-error { border-color: #b85555; background: #291b23; color: #ffd8d8; }
+.sync-notice[hidden] { display: none; }

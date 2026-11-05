@@ -308,7 +308,14 @@ async function api(path, opts = {}) {
     headers.set("Authorization", `Bearer ${_session.access_token}`);
   }
   const res = await fetch(path, { ...opts, headers });
-  if (!res.ok) throw new Error(`${path} → ${res.status}`);
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    const fallback = res.status === 401 ? "Your session has expired. Sign out and sign in again."
+      : res.status === 429 ? "Too many requests. Wait one minute before syncing again."
+      : res.status === 504 ? "The sync took too long. Please retry in a minute."
+      : `Journal request failed (${res.status}). Please try again.`;
+    throw new Error(res.status === 401 ? fallback : (detail.error || fallback));
+  }
   const result = await res.json();
   if (_session?.user?.id !== userId) throw new Error("Account changed. Please retry.");
   return result;
@@ -1980,16 +1987,26 @@ function saveTheme(theme) {
 
 async function syncIbkr({ silent = false } = {}) {
   const btn = $("syncBtn");
+  if (btn.disabled) return;
+  const userId = _session?.user?.id;
   const dot = $("syncDot");
+  const notice = $("syncNotice");
+  const showStatus = (message, failed = false) => {
+    notice.hidden = false;
+    notice.textContent = message;
+    notice.classList.toggle("is-error", failed);
+    btn.title = message;
+  };
   const creds = getStoredCreds();
   if (!_connection.connected && (!creds.token || !creds.query_id)) {
-    $("statusLine").textContent = "No IBKR credentials saved — click ⚙ Settings to add yours.";
+    showStatus("No IBKR credentials saved — open Settings to add your Flex token and query ID.", true);
     openSettings();
     return;
   }
   btn.disabled = true;
+  dot.classList.remove("is-error", "is-ok");
   dot.classList.add("is-syncing");
-  if (!silent) $("statusLine").textContent = "Syncing from IBKR…";
+  showStatus("Syncing from IBKR… Report preparation can take up to a minute.");
   try {
     let data;
     try {
@@ -2001,22 +2018,25 @@ async function syncIbkr({ silent = false } = {}) {
     } catch (e) {
       data = { ok: false, error: e.message };
     }
+    if (_session?.user?.id !== userId) { notice.hidden = true; return; }
     if (!data.ok) {
-      $("statusLine").textContent = `Sync failed: ${data.error || "unknown"}`;
+      showStatus(`Sync failed: ${data.error || "Please try again."}`, true);
       dot.classList.remove("is-syncing");
       dot.classList.add("is-error");
       return;
     }
     dot.classList.remove("is-syncing", "is-error");
     dot.classList.add("is-ok");
-    $("statusLine").textContent = `Synced · ${data.inserted} new · ${data.skipped} skipped (${data.format || "?"})`;
+    showStatus(`Synced · ${data.inserted} new fills · ${data.skipped} already imported or older.${data.inserted === 0 ? " No new fills found in the Flex report. Check the query date range and Trades section in IBKR if trades are missing." : ""}`);
     await refresh();
     await loadLastSync();
   } catch (err) {
-    $("statusLine").textContent = `Sync error: ${escapeHtml(err.message)}`;
+    if (_session?.user?.id !== userId) { notice.hidden = true; return; }
+    showStatus(`Sync error: ${err.message}`, true);
     dot.classList.remove("is-syncing");
     dot.classList.add("is-error");
   } finally {
+    dot.classList.remove("is-syncing");
     btn.disabled = false;
   }
 }
