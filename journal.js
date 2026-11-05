@@ -2075,18 +2075,28 @@ function closeSettings() {
 
 async function handleSettingsSubmit(e) {
   e.preventDefault();
+  const submit = e.currentTarget?.querySelector('button[type="submit"]');
+  if (submit?.disabled) return;
+  const userId = _session?.user?.id;
   const token = $("settingsToken").value.trim();
   const queryId = $("settingsQueryId").value.trim();
   if (!token || !queryId) {
     $("settingsStatus").textContent = "Both fields are required.";
     return;
   }
+  if (submit) submit.disabled = true;
+  $("settingsStatus").textContent = "Saving…";
   try {
     await saveCreds(token, queryId);
+    if (_session?.user?.id !== userId) return;
     saveTheme($("settingsTheme").value);
-    $("settingsToken").value = "";
-    $("settingsStatus").textContent = _connection.enabled ? "Saved encrypted. Click Sync IBKR." : "Ready for this tab. Click Sync IBKR. Reloading clears the token.";
-  } catch (_) { $("settingsStatus").textContent = "Could not save credentials. Please try again."; }
+    closeSettings();
+    await syncIbkr();
+  } catch (err) {
+    $("settingsStatus").textContent = `Could not save credentials: ${err.message || "Please try again."}`;
+  } finally {
+    if (submit) submit.disabled = false;
+  }
 }
 
 async function handleSettingsClear() {
