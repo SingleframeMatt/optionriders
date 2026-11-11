@@ -379,6 +379,7 @@ SYNC_ERRORS = {
     "1016": "IBKR rejected the reporting account. Check your Flex Web Service account in IBKR.",
     "1018": "IBKR is limiting requests. Wait one minute before trying again.",
     "timeout": "IBKR has not finished preparing the report. Please retry in a minute.",
+    "network_timeout": "The connection to IBKR timed out before the report could be downloaded. Please retry shortly.",
     "fetch": "Could not retrieve the IBKR report. Please retry shortly.",
     "parse": "The Flex report could not be read. Check that your query includes the Trades section in XML or CSV format.",
     "storage": "The report was received, but journal storage could not be updated. Please retry shortly.",
@@ -400,7 +401,7 @@ def _http_get(url: str, timeout: int = 30) -> str:
 
 
 def fetch_flex_report(token: str, query_id: str,
-                      max_wait: int = 60, poll_interval: int = 3) -> str:
+                      max_wait: int = 90, poll_interval: int = 7) -> str:
     """
     Two-step IBKR Flex Web Service flow:
       1. SendRequest -> reference code
@@ -423,7 +424,15 @@ def fetch_flex_report(token: str, query_id: str,
         raise FlexError(code.strip())
 
     reference = (send_root.findtext("ReferenceCode") or "").strip()
-    base_url = (send_root.findtext("Url") or f"{FLEX_BASE}/GetStatement").strip()
+    # IBKR's documented response uses lowercase `url`. Respect its report
+    # location rather than silently downloading from the request server.
+    base_url = (send_root.findtext("url") or send_root.findtext("Url") or f"{FLEX_BASE}/GetStatement").strip()
+    target = urllib.parse.urlparse(base_url)
+    if (target.scheme != "https" or target.hostname not in
+            {"ndcdyn.interactivebrokers.com", "gdcdyn.interactivebrokers.com"}
+            or target.username or target.password or target.port not in (None, 443)
+            or target.query or target.fragment):
+        raise FlexError("fetch")
     if not reference:
         raise RuntimeError("IBKR SendRequest returned no ReferenceCode")
 
@@ -431,6 +440,11 @@ def fetch_flex_report(token: str, query_id: str,
 
     deadline = time.monotonic() + max_wait
     while time.monotonic() < deadline:
+        # IBKR permits ten requests per minute per token. A seven-second
+        # interval also leaves room for SendRequest in the first minute.
+        time.sleep(min(max(7, poll_interval), max(0, deadline - time.monotonic())))
+        if time.monotonic() >= deadline:
+            break
         body = _http_get(get_url, timeout=max(1, min(30, deadline - time.monotonic())))
         stripped = body.lstrip()
         # If still processing, IBKR returns a small XML with a status code
@@ -442,7 +456,6 @@ def fetch_flex_report(token: str, query_id: str,
                 code = (r.findtext("ErrorCode") or "").strip()
                 # 1019 = statement generation in progress
                 if code == "1019":
-                    time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
                     continue
                 raise FlexError(code)
             except ET.ParseError:

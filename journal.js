@@ -2006,7 +2006,7 @@ async function syncIbkr({ silent = false } = {}) {
   btn.disabled = true;
   dot.classList.remove("is-error", "is-ok");
   dot.classList.add("is-syncing");
-  showStatus("Syncing from IBKR… Report preparation can take up to a minute.");
+  showStatus("Syncing from IBKR… Preparing and importing the report can take a few minutes.");
   try {
     let data;
     try {

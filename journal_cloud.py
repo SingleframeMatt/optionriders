@@ -1361,6 +1361,6 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
     except trade_journal.FlexError as exc:
         return {"ok": False, "error_code": exc.code}
     except TimeoutError:
-        return {"ok": False, "error_code": "timeout" if stage == "fetch" else stage}
+        return {"ok": False, "error_code": "network_timeout" if stage == "fetch" else stage}
     except Exception:
         return {"ok": False, "error_code": stage}
