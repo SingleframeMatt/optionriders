@@ -408,7 +408,7 @@ class FlexPending(FlexError):
 
 def fetch_flex_report(token: str, query_id: str,
                       max_wait: int = 90, poll_interval: int = 7,
-                      report_job: dict | None = None) -> str:
+                      report_job: dict | None = None, period_days: int | None = None) -> str:
     """
     Two-step IBKR Flex Web Service flow:
       1. SendRequest -> reference code
@@ -422,6 +422,10 @@ def fetch_flex_report(token: str, query_id: str,
         reference, base_url = report_job["reference"], report_job["url"]
     else:
         send_url = f"{FLEX_BASE}/SendRequest?t={urllib.parse.quote(token)}&q={urllib.parse.quote(query_id)}&v=3"
+        if period_days is not None:
+            if not isinstance(period_days, int) or not 1 <= period_days <= 365:
+                raise ValueError("Flex period must be between 1 and 365 days")
+            send_url += f"&p={period_days}"
         send_xml = _http_get(send_url)
         try:
             send_root = ET.fromstring(send_xml)

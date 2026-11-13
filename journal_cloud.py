@@ -1323,25 +1323,39 @@ def _enumerate_flex_sections(report: str) -> list[dict]:
     return sorted(tags.values(), key=lambda x: -x["count"])[:60]
 
 
+def _sync_period_days(cutoff: str | None, now: datetime) -> int | None:
+    """Use a recent report for incremental sync; preserve full initial imports."""
+    if not cutoff:
+        return None
+    try:
+        latest_date = datetime.fromisoformat(cutoff.replace("Z", "+00:00")).date()
+        days = max(7, (now.date() - latest_date).days + 7)
+        # Never silently truncate an older journal's catch-up window.
+        return days if days <= 365 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def sync_from_ibkr(bearer_token: str, user_id: str,
                    ibkr_token: str, ibkr_query_id: str,
                    diagnose: bool = False, report_job: dict | None = None) -> dict:
     if not ibkr_token or not ibkr_query_id:
         return {"ok": False, "error": "Missing IBKR credentials"}
-    stage = "fetch"
+    stage = "storage"
     try:
         started = datetime.now(timezone.utc)
-        report = trade_journal.fetch_flex_report(ibkr_token, ibkr_query_id, max_wait=20, report_job=report_job)
+        cutoff = _latest_fill_datetime(bearer_token, user_id)
+        stage = "fetch"
+        report = trade_journal.fetch_flex_report(
+            ibkr_token, ibkr_query_id, max_wait=20, report_job=report_job,
+            period_days=_sync_period_days(cutoff, started))
         stage = "parse"
         rows = _parse_flex_and_normalize(report, user_id)
         total_parsed = len(rows)
 
-        # Incremental: ask Supabase for the user's most recent fill and drop
-        # anything at or before it. Saves the Supabase POST + its response
-        # round-trip on the overlapping rows the Flex query re-sends every
-        # time (IBKR has no native "since" filter on saved queries).
+        # The broker period override reduces report generation and download
+        # work; this cutoff also avoids reposting already imported fills.
         stage = "storage"
-        cutoff = _latest_fill_datetime(bearer_token, user_id)
         if cutoff:
             rows = [r for r in rows if (r.get("datetime") or "") > cutoff]
 

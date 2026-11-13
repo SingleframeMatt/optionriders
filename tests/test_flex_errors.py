@@ -4,6 +4,14 @@ import trade_journal as journal
 
 
 class FlexErrorsTests(unittest.TestCase):
+    def test_period_override_is_sent_only_when_requested(self):
+        send = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>123</ReferenceCode></FlexStatementResponse>'
+        for period in (None, 10):
+            with patch.object(journal, '_http_get', return_value=send) as get:
+                with self.assertRaises(journal.FlexPending):
+                    journal.fetch_flex_report('test-token', '123', max_wait=0, period_days=period)
+            self.assertEqual('&p=10' in get.call_args.args[0], period == 10)
+
     def test_pending_report_can_resume_without_new_send_request(self):
         send = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>123</ReferenceCode></FlexStatementResponse>'
         with patch.object(journal, '_http_get', return_value=send):
