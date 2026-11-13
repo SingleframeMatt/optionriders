@@ -1954,6 +1954,7 @@ async function loadConnection() {
   } catch (_) { /* secure storage may not be provisioned yet; tab-only mode */ }
 }
 async function saveCreds(token, queryId) {
+  _pendingSync = null;
   const userId = _session?.user?.id || "local";
   if (_connection.enabled) {
     await api("/api/journal/connection", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({token, query_id: queryId}) });
@@ -1964,6 +1965,7 @@ async function saveCreds(token, queryId) {
   purgeLegacyCreds();
 }
 async function clearCreds() {
+  _pendingSync = null;
   if (_connection.enabled) await api("/api/journal/connection", {method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({disconnect:true})});
   _memoryCreds = null;
   _connection.connected = false;
@@ -1985,6 +1987,7 @@ function saveTheme(theme) {
   applyTheme(t);
 }
 
+let _pendingSync = null;
 async function syncIbkr({ silent = false } = {}) {
   const btn = $("syncBtn");
   if (btn.disabled) return;
@@ -1998,6 +2001,7 @@ async function syncIbkr({ silent = false } = {}) {
     btn.title = message;
   };
   const creds = getStoredCreds();
+  if (_pendingSync?.userId !== userId || _pendingSync?.expires <= Date.now()) _pendingSync = null;
   if (!_connection.connected && (!creds.token || !creds.query_id)) {
     showStatus("No IBKR credentials saved — open Settings to add your Flex token and query ID.", true);
     openSettings();
@@ -2010,11 +2014,23 @@ async function syncIbkr({ silent = false } = {}) {
   try {
     let data;
     try {
-      data = await api("/api/journal/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(_connection.connected ? {} : creds),
-      });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        data = await api("/api/journal/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...(_connection.connected ? {} : creds), ...(_pendingSync ? {continuation: _pendingSync.ticket} : {}) }),
+        });
+        if (_session?.user?.id !== userId) { notice.hidden = true; return; }
+        if (!data.pending || !data.continuation) { _pendingSync = null; break; }
+        _pendingSync = {userId, ticket: data.continuation, expires: _pendingSync?.expires || Date.now() + 14 * 60 * 1000};
+        showStatus("IBKR is still preparing your report. Checking the same report automatically—please keep this page open.");
+        await new Promise(resolve => setTimeout(resolve, Math.max(35, data.retry_after || 35) * 1000));
+        if (_session?.user?.id !== userId) { notice.hidden = true; return; }
+      }
+      if (data.pending) {
+        showStatus("IBKR is taking longer than usual to prepare this report. Please try again later.");
+        return;
+      }
     } catch (e) {
       data = { ok: false, error: e.message };
     }

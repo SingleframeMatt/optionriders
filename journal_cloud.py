@@ -1325,13 +1325,13 @@ def _enumerate_flex_sections(report: str) -> list[dict]:
 
 def sync_from_ibkr(bearer_token: str, user_id: str,
                    ibkr_token: str, ibkr_query_id: str,
-                   diagnose: bool = False) -> dict:
+                   diagnose: bool = False, report_job: dict | None = None) -> dict:
     if not ibkr_token or not ibkr_query_id:
         return {"ok": False, "error": "Missing IBKR credentials"}
     stage = "fetch"
     try:
         started = datetime.now(timezone.utc)
-        report = trade_journal.fetch_flex_report(ibkr_token, ibkr_query_id)
+        report = trade_journal.fetch_flex_report(ibkr_token, ibkr_query_id, max_wait=20, report_job=report_job)
         stage = "parse"
         rows = _parse_flex_and_normalize(report, user_id)
         total_parsed = len(rows)
@@ -1358,6 +1358,8 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
         if diagnose:
             out["sections_found"] = _enumerate_flex_sections(report)
         return out
+    except trade_journal.FlexPending as exc:
+        return {"ok": False, "pending": True, "report_job": exc.job}
     except trade_journal.FlexError as exc:
         return {"ok": False, "error_code": exc.code}
     except TimeoutError:

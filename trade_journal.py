@@ -400,8 +400,15 @@ def _http_get(url: str, timeout: int = 30) -> str:
         return resp.read().decode("utf-8", errors="replace")
 
 
+class FlexPending(FlexError):
+    def __init__(self, job):
+        super().__init__("timeout")
+        self.job = job
+
+
 def fetch_flex_report(token: str, query_id: str,
-                      max_wait: int = 90, poll_interval: int = 7) -> str:
+                      max_wait: int = 90, poll_interval: int = 7,
+                      report_job: dict | None = None) -> str:
     """
     Two-step IBKR Flex Web Service flow:
       1. SendRequest -> reference code
@@ -411,22 +418,22 @@ def fetch_flex_report(token: str, query_id: str,
     if not token or not query_id:
         raise ValueError("missing FLEX_TOKEN or FLEX_QUERY_ID")
 
-    send_url = f"{FLEX_BASE}/SendRequest?t={urllib.parse.quote(token)}&q={urllib.parse.quote(query_id)}&v=3"
-    send_xml = _http_get(send_url)
-    try:
-        send_root = ET.fromstring(send_xml)
-    except ET.ParseError as exc:
-        raise FlexError("fetch") from None
-
-    status = (send_root.findtext("Status") or "").strip()
-    if status.lower() != "success":
-        code = send_root.findtext("ErrorCode") or "?"
-        raise FlexError(code.strip())
-
-    reference = (send_root.findtext("ReferenceCode") or "").strip()
+    if report_job:
+        reference, base_url = report_job["reference"], report_job["url"]
+    else:
+        send_url = f"{FLEX_BASE}/SendRequest?t={urllib.parse.quote(token)}&q={urllib.parse.quote(query_id)}&v=3"
+        send_xml = _http_get(send_url)
+        try:
+            send_root = ET.fromstring(send_xml)
+        except ET.ParseError:
+            raise FlexError("fetch") from None
+        status = (send_root.findtext("Status") or "").strip()
+        if status.lower() != "success":
+            raise FlexError((send_root.findtext("ErrorCode") or "?").strip())
+        reference = (send_root.findtext("ReferenceCode") or "").strip()
+        base_url = (send_root.findtext("url") or send_root.findtext("Url") or f"{FLEX_BASE}/GetStatement").strip()
     # IBKR's documented response uses lowercase `url`. Respect its report
     # location rather than silently downloading from the request server.
-    base_url = (send_root.findtext("url") or send_root.findtext("Url") or f"{FLEX_BASE}/GetStatement").strip()
     target = urllib.parse.urlparse(base_url)
     if (target.scheme != "https" or target.hostname not in
             {"ndcdyn.interactivebrokers.com", "gdcdyn.interactivebrokers.com"}
@@ -435,6 +442,7 @@ def fetch_flex_report(token: str, query_id: str,
         raise FlexError("fetch")
     if not reference:
         raise RuntimeError("IBKR SendRequest returned no ReferenceCode")
+    job = report_job or {"reference": reference, "url": base_url, "created": time.time()}
 
     get_url = f"{base_url}?t={urllib.parse.quote(token)}&q={urllib.parse.quote(reference)}&v=3"
 
@@ -461,7 +469,7 @@ def fetch_flex_report(token: str, query_id: str,
             except ET.ParseError:
                 pass
         return body
-    raise FlexError("timeout")
+    raise FlexPending(job)
 
 
 def sync_from_ibkr(token: str | None = None, query_id: str | None = None,

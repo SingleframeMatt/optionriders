@@ -38,6 +38,18 @@ def request(action='connection', body=b'{}', token='valid', origin=None, method=
 
 
 class JournalSecurityTests(unittest.TestCase):
+    def test_report_ticket_is_scoped_and_expires(self):
+        import time
+        creds = {'token': 'test-report-token', 'query_id': '123'}
+        job = {'reference': '123', 'url': 'https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement', 'created': time.time()}
+        ticket = security.report_ticket('alice', creds, job)
+        self.assertEqual(security.read_report_ticket('alice', creds, ticket), job)
+        self.assertNotIn(creds['token'], ticket)
+        for user, connection in [('bob', creds), ('alice', {**creds, 'query_id': '999'})]:
+            with self.assertRaises(security.SecurityError): security.read_report_ticket(user, connection, ticket)
+        with patch.object(security.time, 'time', return_value=job['created'] + 901):
+            with self.assertRaises(security.SecurityError): security.read_report_ticket('alice', creds, ticket)
+
     def setUp(self):
         security._BUCKETS.clear()
         self.env = patch.dict(os.environ, {'JOURNAL_SECURITY_STORAGE':'0', 'JOURNAL_VAULT_KEY':base64.b64encode(b'a'*32).decode()}, clear=False)
@@ -102,6 +114,21 @@ class JournalSecurityTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('expired', data['error'])
         self.assertNotIn('secret-token', json.dumps(data))
+
+    def test_sync_pending_response_resumes_same_report(self):
+        import time
+        job = {'reference':'123', 'url':'https://gdcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement', 'created':time.time()}
+        fake_cloud.sync_from_ibkr.return_value = {'ok':False, 'pending':True, 'report_job':job}
+        body = {'token':'report-token-123', 'query_id':'123'}
+        status, data, _ = request('sync', body=json.dumps(body).encode())
+        self.assertEqual(status,200)
+        self.assertTrue(data['pending'])
+        self.assertNotIn('report_job',data)
+        self.assertNotIn(job['url'],json.dumps(data))
+        fake_cloud.sync_from_ibkr.return_value = {'ok':True, 'inserted':1}
+        status, result, _ = request('sync', body=json.dumps({**body, 'continuation':data['continuation']}).encode())
+        self.assertEqual(status,200)
+        self.assertEqual(fake_cloud.sync_from_ibkr.call_args.kwargs['report_job'],job)
 
     def test_local_limits_and_user_isolation(self):
         for _ in range(2): security.rate_limit('alice','sync','token')

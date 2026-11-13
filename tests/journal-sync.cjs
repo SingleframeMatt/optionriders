@@ -12,7 +12,7 @@ const el = id => {
   }
   return elements.get(id);
 };
-const ctx = vm.createContext({console, Headers, document: {getElementById: el}, window: {}, localStorage: {getItem:()=>null}});
+const ctx = vm.createContext({console, Headers, setTimeout: fn=>fn(), document: {getElementById: el}, window: {}, localStorage: {getItem:()=>null}});
 const run = code => vm.runInContext(code, ctx);
 run(fs.readFileSync(require('path').join(__dirname, '../journal.js'), 'utf8').split('document.addEventListener("DOMContentLoaded", async () => {')[0]);
 (async () => {
@@ -32,6 +32,17 @@ run(fs.readFileSync(require('path').join(__dirname, '../journal.js'), 'utf8').sp
   await run('syncIbkr()');
   assert.match(el('syncNotice').textContent, /No new fills/);
   assert(!el('syncDot').classList.contains('is-error'));
+  const requests = [];
+  ctx.fetch = async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return {ok:true, json:async()=> requests.length === 1
+      ? {ok:false, pending:true, continuation:'opaque-ticket', retry_after:35}
+      : {ok:true, inserted:2, skipped:3}};
+  };
+  await run('syncIbkr()');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].continuation, 'opaque-ticket');
+  assert.match(el('syncNotice').textContent, /2 new fills/);
   run("saveTheme=()=>{}; closeSettings=()=>{$('settingsModal').hidden=true};");
   el('settingsToken').value = 'test-token';
   el('settingsQueryId').value = '123';

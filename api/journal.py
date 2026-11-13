@@ -181,8 +181,11 @@ class handler(BaseHTTPRequestHandler):
             elif action == "sync":
                 payload = security.json_payload(body)
                 creds = security.credentials(payload) if payload.get("token") or payload.get("query_id") else security.load_connection(user_id)
-                result = jc.sync_from_ibkr(token, user_id, creds["token"], creds["query_id"])
-                if not result.get("ok"):
+                job = security.read_report_ticket(user_id, creds, payload["continuation"]) if payload.get("continuation") else None
+                result = jc.sync_from_ibkr(token, user_id, creds["token"], creds["query_id"], report_job=job)
+                if result.get("pending"):
+                    result = {"ok": False, "pending": True, "continuation": security.report_ticket(user_id, creds, result["report_job"]), "retry_after": 35}
+                elif not result.get("ok"):
                     code = result.get("error_code")
                     result = {"ok": False, "error": SYNC_ERRORS.get(code, SYNC_ERRORS["fetch"])}
                 _respond(self, 200, result)

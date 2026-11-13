@@ -4,6 +4,16 @@ import trade_journal as journal
 
 
 class FlexErrorsTests(unittest.TestCase):
+    def test_pending_report_can_resume_without_new_send_request(self):
+        send = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>123</ReferenceCode></FlexStatementResponse>'
+        with patch.object(journal, '_http_get', return_value=send):
+            with self.assertRaises(journal.FlexPending) as pending:
+                journal.fetch_flex_report('test-token', '123', max_wait=0)
+        with patch.object(journal, '_http_get', return_value='<FlexQueryResponse/>') as get, patch.object(journal.time, 'sleep'):
+            journal.fetch_flex_report('test-token', '123', report_job=pending.exception.job)
+        self.assertEqual(get.call_count, 1)
+        self.assertIn('/GetStatement?', get.call_args.args[0])
+        self.assertIn('q=123', get.call_args.args[0])
     def test_expired_token_is_safe_and_specific(self):
         body = '<FlexStatementResponse><Status>Fail</Status><ErrorCode>1012</ErrorCode><ErrorMessage>secret-token</ErrorMessage></FlexStatementResponse>'
         with patch.object(journal, '_http_get', return_value=body):

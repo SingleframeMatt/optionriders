@@ -1,5 +1,6 @@
 """Journal security boundaries. No credentials or upstream response bodies in errors."""
 import base64
+import hashlib
 import json
 import math
 import os
@@ -147,6 +148,31 @@ def load_connection(user_id):
     if not rows:
         raise SecurityError("Reconnect IBKR in Settings.")
     return unseal(user_id, rows[0]["encrypted_credentials"])
+
+
+def report_ticket(user_id, creds, job):
+    """Opaque, user-bound continuation; contains no broker token or report data."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    fingerprint = hashlib.sha256(json.dumps(creds, sort_keys=True).encode()).hexdigest()
+    nonce = secrets.token_bytes(12)
+    data = json.dumps({"job": job, "connection": fingerprint}).encode()
+    encrypted = AESGCM(_key()).encrypt(nonce, data, f"journal-report:{user_id}:v1".encode())
+    return base64.urlsafe_b64encode(nonce + encrypted).decode()
+
+
+def read_report_ticket(user_id, creds, ticket):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        if not isinstance(ticket, str) or len(ticket) > 4096:
+            raise ValueError()
+        raw = base64.urlsafe_b64decode(ticket)
+        data = json.loads(AESGCM(_key()).decrypt(raw[:12], raw[12:], f"journal-report:{user_id}:v1".encode()))
+        fingerprint = hashlib.sha256(json.dumps(creds, sort_keys=True).encode()).hexdigest()
+        if data["connection"] != fingerprint or not 0 <= time.time() - data["job"]["created"] < 900:
+            raise ValueError()
+        return data["job"]
+    except Exception:
+        raise SecurityError("This report request has expired. Click Sync IBKR to start again.") from None
 
 
 def rate_limit(user_id, action, bearer):
