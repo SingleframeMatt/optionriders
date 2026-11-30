@@ -89,6 +89,23 @@
     <div class="stat-card"><span class="stat-label">Trades / Closes</span><span class="stat-value" id="tradeCount">—</span></div>
   </section>
 
+  <section class="panel recovery-panel" id="recoveryPanel" hidden>
+    <div class="panel-head"><h2>Account cost target</h2><span class="panel-sub">Vest · all imported history</span></div>
+    <div class="recovery-body">
+      <div id="recoverySummary" aria-live="polite">Set a target to track your account costs.</div>
+      <progress id="recoveryProgress" max="100" value="0" aria-label="Account cost target progress" hidden></progress>
+      <p class="goal-plan-help" id="recoveryNote"></p>
+      <details><summary>Edit account cost target</summary>
+        <form id="recoveryForm" class="goal-settings-form">
+          <label>Target (£)<input id="recoveryAmount" type="number" min="0.01" max="999999999.99" step="0.01" required></label>
+          <label>Fixed GBP per $1<input id="recoveryRate" type="number" min="0.000001" max="1000" step="0.000001" required></label>
+          <button class="btn btn-primary btn-sm" id="recoverySave" type="submit">Save account target</button>
+          <p class="goal-save-status" id="recoveryStatus" role="status"></p>
+        </form>
+      </details>
+    </div>
+  </section>
+
   <div class="journal-plan-grid">
     <section class="panel panel-goal">
       <div class="panel-head">

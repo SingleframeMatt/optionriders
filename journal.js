@@ -61,6 +61,7 @@ async function initAuth() {
         _session = session;
         if (changedUser) {
           state.lastGoalPnl = null;
+          state.recoveryNet = null;
           document.body.classList.add("is-account-loading");
           state.activeNoteKey = null;
           closeTradeDetail();
@@ -300,6 +301,7 @@ function buildQuery() {
 }
 
 function selectBroker(broker) {
+  state.recoveryNet = null;
   state.broker = broker === "vest" ? "vest" : "ibkr";
   localStorage.setItem("journal_broker", state.broker);
   $("brokerSelect").value = state.broker;
@@ -363,6 +365,8 @@ async function refresh() {
     await ensureFxRate();
     if (_session?.user?.id !== userId || broker !== state.broker) return;
     state.lastEquity = equity;
+    state.recoveryNet = broker === "vest" ? stats.net_pnl : null;
+    renderRecoveryTarget();
     renderStats(stats);
     renderGoalPath((goalCal || calendar).month_pnl || 0);
     renderFarm(stats.net_pnl);
@@ -394,6 +398,55 @@ function zellaScore(s) {
   return Math.round((win * 0.3 + pf * 0.3 + exp * 0.2 + wl * 0.2) * 10) / 10;
 }
 
+/* Account costs remain separate from the monthly plan and use a fixed FX rate. */
+function recoverySettings() {
+  const value = _session?.user?.user_metadata?.journal_recovery_target;
+  return value && Number.isFinite(value.amount) && value.amount > 0 && value.amount <= 999999999.99
+    && Number.isFinite(value.rate) && value.rate > 0 && value.rate <= 1000 ? value : null;
+}
+function renderRecoveryTarget() {
+  const panel = $("recoveryPanel");
+  if (!panel) return;
+  panel.hidden = state.broker !== "vest";
+  const prefs = recoverySettings();
+  const pounds = n => new Intl.NumberFormat("en-GB", {style:"currency", currency:"GBP"}).format(n);
+  $("recoveryProgress").hidden = !prefs;
+  if (!prefs) {
+    $("recoverySummary").textContent = "Set a target to track your account costs.";
+    $("recoveryNote").textContent = "Your account purchase costs, separate from your monthly goal.";
+    return;
+  }
+  const net = Number.isFinite(state.recoveryNet) ? state.recoveryNet * prefs.rate : null;
+  $("recoverySummary").textContent = net === null ? `${pounds(prefs.amount)} target · awaiting trade data`
+    : `${pounds(net)} net profit · ${pounds(Math.max(0, prefs.amount - net))} remaining of ${pounds(prefs.amount)}`;
+  $("recoveryProgress").value = net === null ? 0 : Math.max(0, Math.min(100, net / prefs.amount * 100));
+  $("recoveryNote").textContent = `Based only on imported Vest trades after trading fees; excludes funding, unimported accounts and payouts. Fixed conversion: $1 = £${prefs.rate}. Does not reset monthly.`;
+  if (!$("recoveryForm").contains(document.activeElement)) {
+    $("recoveryAmount").value = prefs.amount;
+    $("recoveryRate").value = prefs.rate;
+  }
+}
+async function saveRecoveryTarget(event) {
+  event.preventDefault();
+  const button = $("recoverySave"), status = $("recoveryStatus");
+  if (button.disabled || !$("recoveryForm").reportValidity()) return;
+  const amount = Number($("recoveryAmount").value), rate = Number($("recoveryRate").value);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999.99 || !Number.isFinite(rate) || rate <= 0 || rate > 1000) return;
+  const userId = _session?.user?.id;
+  button.disabled = true;
+  try {
+    if (!_supabase || !userId) throw new Error("Sign in to save your target.");
+    const { data, error } = await _supabase.auth.updateUser({data:{journal_recovery_target:{amount:Math.round(amount * 100) / 100, rate}}});
+    if (error) throw error;
+    if (_session?.user?.id !== userId) return;
+    _session.user = data.user;
+    renderRecoveryTarget();
+    status.textContent = "Account target saved.";
+  } catch (error) {
+    if (_session?.user?.id === userId) status.textContent = `Not saved: ${error.message}`;
+  } finally { button.disabled = false; }
+}
+
 /* ---------- Personal monthly target ---------- */
 
 const DEFAULT_GOAL = { monthlyTarget: 5000, tradingDays: 20 };
@@ -415,6 +468,7 @@ function goalMoney(value) {
 function goalMetadataKey() { return `journal_goal_${state.currency}`; }
 
 function loadGoalSettings() {
+  renderRecoveryTarget();
   let saved = _journalProfile?.enabled ? _journalProfile.goals?.[state.currency] : _session?.user?.user_metadata?.[goalMetadataKey()];
   if (!_supabase) {
     try { saved = JSON.parse(localStorage.getItem(`journal_goal_local:${state.currency}`)); } catch (_) {}
@@ -2228,6 +2282,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   purgeLegacyCreds();
   await Promise.all([loadConnection(), loadJournalProfile()]);
   loadGoalSettings();
+  $("recoveryForm").addEventListener("submit", saveRecoveryTarget);
   $("goalSettingsForm").addEventListener("submit", saveGoalSettings);
   $("goalMonthlyInput").addEventListener("input", previewDailyTarget);
   $("goalDaysInput").addEventListener("input", previewDailyTarget);
