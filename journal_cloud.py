@@ -113,7 +113,7 @@ _PAGE_SIZE = 1000
 # (put_call, strike, expiry, multiplier) is included so the trade-detail
 # modal can show "06-22-2026 207.5 CALL" instead of just the underlying.
 _FILL_COLUMNS_MIN = (
-    "id,user_id,account,symbol,underlying,asset_class,datetime,trade_date,"
+    "id,user_id,account,symbol,underlying,asset_class,datetime,trade_date,source,"
     "quantity,trade_price,proceeds,commission,realized_pnl,fx_rate_to_base,"
     "open_close,buy_sell,put_call,strike,expiry,multiplier"
 )
@@ -161,12 +161,23 @@ def _paginated_get(bearer_token: str, params: list[tuple[str, str]],
     return out
 
 
+def _broker_rows(rows: list[dict], filters: dict | None) -> list[dict]:
+    broker = (filters or {}).get("broker")
+    if broker not in {"vest", "ibkr"}:
+        return rows
+    return [row for row in rows if (row.get("source") == "vest_csv") == (broker == "vest")]
+
+
 def fetch_user_fills(bearer_token: str, filters: dict | None = None,
                      limit: int | None = None,
                      columns: str = _FILL_COLUMNS_MIN) -> list[dict]:
     """Read user's fills via PostgREST. RLS enforces user scoping."""
     params: list[tuple[str, str]] = []
     filters = filters or {}
+    if filters.get("broker") == "vest":
+        params.append(("source", "eq.vest_csv"))
+    elif filters.get("broker") == "ibkr":
+        params.append(("or", "(source.is.null,source.neq.vest_csv)"))
     if filters.get("from"):
         params.append(("trade_date", f"gte.{filters['from']}"))
     if filters.get("to"):
@@ -278,6 +289,29 @@ def insert_fills(bearer_token: str, user_id: str, rows: list[dict]) -> dict:
     return {"inserted": posted, "skipped": 0, "updated": 0}
 
 
+def import_vest_csv(bearer_token: str, user_id: str, text: str) -> dict:
+    rows, ignored = trade_journal.parse_vest_csv(text, user_id)
+    # Query only this user's Vest identities; RLS remains in force.
+    existing = _paginated_get(bearer_token,
+        [("user_id", "eq." + user_id), ("source", "eq.vest_csv"), ("order", "id.asc")],
+        columns="trade_id") if rows else []
+    known = {r["trade_id"] for r in existing}
+    fresh = [r for r in rows if r["trade_id"] not in known]
+    inserted = 0
+    for i in range(0, len(fresh), 500):
+        response = requests.post(
+            f"{SUPABASE_URL}/rest/v1/journal_fills?on_conflict=user_id,trade_id,datetime,symbol,quantity,trade_price&select=id",
+            headers=_rest_headers(bearer_token, {"Prefer": "return=representation,resolution=ignore-duplicates"}),
+            data=json.dumps(fresh[i:i + 500]), timeout=60)
+        if response.status_code not in (200, 201):
+            raise RuntimeError("Unable to import Vest trades. Retry the same file safely.")
+        inserted += len(response.json())
+    _FILLS_CACHE.pop(bearer_token, None)
+    return {"ok": True, "broker": "Vest", "inserted": inserted,
+            "skipped": len(rows) - inserted, "ignored": ignored,
+            "accounts": len({r["account"] for r in rows})}
+
+
 def delete_all_user_fills(bearer_token: str, user_id: str) -> int:
     resp = requests.delete(
         f"{SUPABASE_URL}/rest/v1/journal_fills",
@@ -331,7 +365,7 @@ def compute_stats(bearer_token: str, filters: dict | None = None) -> dict:
     `filters['exact'] = True` to force the legacy row-pull path.
     """
     filters = filters or {}
-    if not filters.get("exact"):
+    if not filters.get("exact") and not filters.get("broker"):
         rpc = _compute_stats_via_rpc(bearer_token, filters)
         if rpc is not None:
             return rpc
@@ -457,7 +491,7 @@ def calendar_month(bearer_token: str, year: int, month: int,
     last_day_num = cal.monthrange(year, month)[1]
     last_day = datetime(year, month, last_day_num).date().isoformat()
     cutoff = (date(year, month, 1) - timedelta(days=180)).isoformat()
-    rows = fetch_fills_window(bearer_token, cutoff, last_day)
+    rows = _broker_rows(fetch_fills_window(bearer_token, cutoff, last_day), filters)
     trades = trade_journal._build_trades(rows)
 
     # Attribute each trade's realized P/L to the day the fill actually
@@ -545,7 +579,7 @@ def calendar_month(bearer_token: str, year: int, month: int,
     }
 
 
-def current_open_positions(bearer_token: str) -> dict:
+def current_open_positions(bearer_token: str, filters: dict | None = None) -> dict:
     """
     Return every position that's still open (net qty != 0) at end-of-fills,
     globally — used by the "Open positions" tab.
@@ -555,7 +589,7 @@ def current_open_positions(bearer_token: str) -> dict:
     are summed into a floating P&L estimate using per-fill mtm_pnl in base
     currency. Excludes CASH/FX.
     """
-    rows = fetch_all_user_fills(bearer_token)
+    rows = _broker_rows(fetch_all_user_fills(bearer_token), filters)
     from collections import defaultdict
     buckets: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for r in rows:
@@ -866,7 +900,7 @@ def _slice_pnl_for_day(trade_fills: list[dict], date_iso: str) -> tuple[float, f
     return round(realized, 2), round(commission, 2)
 
 
-def day_detail(bearer_token: str, date_iso: str) -> dict:
+def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) -> dict:
     # Windowed fetch: 180 days before the target date covers the opening fill
     # of any round-trip that closes on date_iso. _open_positions_opened_on
     # only surfaces positions whose cycle's first fill lands on date_iso, so
@@ -874,7 +908,7 @@ def day_detail(bearer_token: str, date_iso: str) -> dict:
     from datetime import date as _date, timedelta
     target = _date.fromisoformat(date_iso)
     cutoff = (target - timedelta(days=180)).isoformat()
-    rows = fetch_fills_window(bearer_token, cutoff, date_iso)
+    rows = _broker_rows(fetch_fills_window(bearer_token, cutoff, date_iso), filters)
     trades = trade_journal._build_trades(rows)
     day_trades = [t for t in trades if t["close_date"] == date_iso]
     day_rows = [r for r in rows if r.get("trade_date") == date_iso and r.get("asset_class") != "CASH"]
@@ -1043,7 +1077,7 @@ def day_detail(bearer_token: str, date_iso: str) -> dict:
     }
 
 
-def week_detail(bearer_token: str, start_iso: str) -> dict:
+def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) -> dict:
     """Aggregate a Sun–Sat week for the Week view."""
     from datetime import timedelta
 
@@ -1054,7 +1088,7 @@ def week_detail(bearer_token: str, start_iso: str) -> dict:
     # Window = 180 days before the week start through the week end (same
     # rationale as day_detail — enough to see opens that closed this week).
     cutoff = (start_dt - timedelta(days=180)).isoformat()
-    rows = fetch_fills_window(bearer_token, cutoff, end_iso)
+    rows = _broker_rows(fetch_fills_window(bearer_token, cutoff, end_iso), filters)
     trades = trade_journal._build_trades(rows)
     week_trades = [t for t in trades if t["close_date"] in days_iso]
     week_rows = [r for r in rows if r.get("trade_date") in days_iso and r.get("asset_class") != "CASH"]

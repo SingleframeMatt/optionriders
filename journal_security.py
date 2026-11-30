@@ -178,7 +178,7 @@ def read_report_ticket(user_id, creds, ticket):
 def rate_limit(user_id, action, bearer):
     # Distributed, atomic enforcement after the migration is enabled. During
     # rollout the bounded per-process limiter reduces abuse but is not global.
-    bucket = "sync" if action in ("sync", "import-flex") else "read" if action == "read" else "write"
+    bucket = "sync" if action in ("sync", "import-flex", "import-vest") else "read" if action == "read" else "write"
     if storage_enabled():
         if not _rest("POST", "rpc/journal_consume_budget", bearer, json={"bucket_name": bucket}):
             raise SecurityError("Too many requests. Please wait before trying again.", 429)

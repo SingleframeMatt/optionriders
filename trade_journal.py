@@ -561,6 +561,74 @@ def import_flex_csv(csv_text: str, user_id: str | None = None) -> dict[str, Any]
             "errors": errors[:10], "error_count": len(errors)}
 
 
+# ---------- Vest order-history CSV ----------
+
+def parse_vest_csv(text: str, user_id: str) -> tuple[list[dict], int]:
+    """Import executed order totals, never requested quantities or trigger prices."""
+    import math
+    from zoneinfo import ZoneInfo
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    required = {"id", "account_id", "symbol", "side", "executed_quantity",
+                "execution_price", "executed_at", "fee", "realized_pnl",
+                "position_order_type", "status"}
+    if not required.issubset(set(reader.fieldnames or [])):
+        raise ValueError("Choose Vest's Order History CSV export. Required execution columns are missing.")
+    rows, ignored, seen = [], 0, set()
+    for line, raw in enumerate(reader, 2):
+        if line > 20001:
+            raise ValueError("Import at most 20,000 orders at a time.")
+        def number(key, blank=False):
+            value = raw.get(key)
+            n = float(value) if value else (0.0 if blank else float("nan"))
+            if not math.isfinite(n):
+                raise ValueError()
+            return n
+        try:
+            qty = number("executed_quantity", blank=True)
+            if qty == 0:
+                ignored += 1
+                continue
+            # Pending partial orders can change their cumulative quantity later.
+            if raw["status"].lower() not in {"filled", "cancelled", "canceled"}:
+                raise ValueError("Export again once partially filled orders have finished or been cancelled.")
+            price = number("execution_price")
+            fee, pnl = number("fee"), number("realized_pnl")
+            side = raw["side"].lower()
+            kind = raw["position_order_type"].lower()
+            if qty <= 0 or price <= 0 or side not in {"buy", "sell"} or kind not in {"open", "append", "reduce", "close"}:
+                raise ValueError()
+            if not all(raw.get(k) for k in ("id", "account_id", "symbol", "executed_at")):
+                raise ValueError()
+            dt = datetime.fromisoformat(raw["executed_at"].replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                raise ValueError()
+            # Existing journal stores execution-venue wall time (New York).
+            dt = dt.astimezone(ZoneInfo("America/New_York")).replace(tzinfo=None)
+        except (ValueError, TypeError) as exc:
+            if str(exc).startswith("Export again"):
+                raise
+            raise ValueError(f"Vest CSV row {line} has incomplete or invalid execution data. Nothing was imported.") from None
+        identity = "vest:" + raw["account_id"] + ":" + raw["id"]
+        if identity in seen:
+            ignored += 1
+            continue
+        seen.add(identity)
+        signed_qty = qty if side == "buy" else -qty
+        symbol = raw["symbol"]
+        rows.append({
+            "user_id": user_id, "trade_id": identity,
+            "account": "Vest " + raw["account_id"], "symbol": symbol,
+            "underlying": symbol.removesuffix("-USD-PERP"), "asset_class": "PERP",
+            "datetime": dt.isoformat(timespec="milliseconds"), "trade_date": dt.date().isoformat(),
+            "quantity": signed_qty, "trade_price": price, "proceeds": -signed_qty * price,
+            "commission": -fee, "realized_pnl": pnl, "currency": "USD",
+            "multiplier": 1, "buy_sell": side.upper(),
+            "open_close": "O" if kind in {"open", "append"} else "C",
+            "source": "vest_csv", "imported_at": datetime.now(timezone.utc).isoformat(),
+        })
+    return rows, ignored
+
+
 # ---------- queries ----------
 
 def _build_trades(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:

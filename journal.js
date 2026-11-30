@@ -106,9 +106,10 @@ async function signInWithGoogle() {
 }
 
 const state = {
+  broker: localStorage.getItem("journal_broker") === "vest" ? "vest" : "ibkr",
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth() + 1,
-  currency: localStorage.getItem("journal_currency") || "GBP",
+  currency: localStorage.getItem("journal_broker") === "vest" ? "USD" : (localStorage.getItem("journal_currency") || "GBP"),
   lastEquity: [],
   autoSyncTimer: null,
   fxRate: 1.0,            // base → display
@@ -295,10 +296,16 @@ function formatSymbol(r) {
 }
 
 function buildQuery() {
-  // Header filters (currency / asset / date range) were removed from the UI.
-  // compute_stats / equity / fills still accept these params on the server,
-  // so if we reintroduce filters elsewhere, set them here.
-  return "";
+  return `broker=${state.broker}`;
+}
+
+function selectBroker(broker) {
+  state.broker = broker === "vest" ? "vest" : "ibkr";
+  localStorage.setItem("journal_broker", state.broker);
+  $("brokerSelect").value = state.broker;
+  state.currency = state.broker === "vest" ? "USD" : (localStorage.getItem("journal_currency") || "GBP");
+  state.baseAlreadyApplied = false;
+  loadGoalSettings();
 }
 
 async function api(path, opts = {}) {
@@ -324,6 +331,7 @@ async function api(path, opts = {}) {
 async function refresh() {
   const userId = _session?.user?.id;
   const qs = buildQuery();
+  const broker = state.broker;
   $("statusLine").textContent = "Loading…";
   try {
     await ensureFxRate();
@@ -348,10 +356,10 @@ async function refresh() {
       goalIsCurrentCal ? Promise.resolve(null)
                        : api(`/api/journal/calendar?${goalQs.toString()}`),
     ]);
-    if (_session?.user?.id !== userId) return;
+    if (_session?.user?.id !== userId || broker !== state.broker) return;
     state.baseAlreadyApplied = !!stats.base_currency_applied;
     await ensureFxRate();
-    if (_session?.user?.id !== userId) return;
+    if (_session?.user?.id !== userId || broker !== state.broker) return;
     state.lastEquity = equity;
     renderStats(stats);
     renderGoalPath((goalCal || calendar).month_pnl || 0);
@@ -364,7 +372,7 @@ async function refresh() {
     document.body.classList.remove("is-account-loading");
     drawEquity(equity);
     $("statusLine").textContent = stats.trade_count === 0
-      ? "No trades yet — import a Flex CSV to begin."
+      ? "No trades yet — import a Vest CSV or an IBKR Flex file to begin."
       : `${stats.trade_count} fills · ${stats.close_count} closed trades · updated ${new Date().toLocaleTimeString()}`;
   } catch (err) {
     $("statusLine").textContent = `Error: ${escapeHtml(err.message)}`;
@@ -752,10 +760,12 @@ function renderRecentTrades(fills) {
 }
 
 async function loadOpenPositions() {
+  const broker = state.broker;
   const tbody = document.querySelector("#recentTradesTable tbody");
   tbody.innerHTML = `<tr><td colspan="3" class="muted">Loading open positions…</td></tr>`;
   try {
-    const data = await api("/api/journal/open-positions");
+    const data = await api(`/api/journal/open-positions?${buildQuery()}`);
+    if (broker !== state.broker) return;
     renderOpenPositions(data.positions || []);
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="3" class="muted">Error: ${escapeHtml(err.message)}</td></tr>`;
@@ -1074,7 +1084,7 @@ async function openDayModal(dateIso) {
   document.body.style.overflow = "hidden";
 
   try {
-    const d = await api(`/api/journal/day?date=${encodeURIComponent(dateIso)}`);
+    const d = await api(`/api/journal/day?date=${encodeURIComponent(dateIso)}&${buildQuery()}`);
     if (request !== state.dayRequest || _session?.user?.id !== userId) return;
     const dateObj = new Date(dateIso + "T00:00:00");
     const heading = dateObj.toLocaleDateString(undefined, {
@@ -1123,6 +1133,7 @@ function weekStartFor(dateIso) {
 }
 
 async function openWeekModal(startIso) {
+  const broker = state.broker;
   const modal = $("weekModal");
   const body = document.querySelector("#weekModalTable tbody");
   body.innerHTML = `<tr><td colspan="7" class="muted">Loading…</td></tr>`;
@@ -1130,7 +1141,8 @@ async function openWeekModal(startIso) {
   document.body.style.overflow = "hidden";
 
   try {
-    const w = await api(`/api/journal/week?start=${encodeURIComponent(startIso)}`);
+    const w = await api(`/api/journal/week?start=${encodeURIComponent(startIso)}&${buildQuery()}`);
+    if (broker !== state.broker || modal.hidden) return;
     const startObj = new Date(startIso + "T00:00:00");
     const endObj = new Date(w.end + "T00:00:00");
     const sameMonth = startObj.getMonth() === endObj.getMonth();
@@ -1914,6 +1926,41 @@ function drawEquity(points) {
 
 /* ---------- import / clear ---------- */
 
+let _vestImportBusy = false;
+async function importVestCsv(file) {
+  if (!file || _vestImportBusy) return;
+  const input = $("vestCsvFile");
+  const notice = $("syncNotice");
+  const show = (message, failed = false) => {
+    notice.hidden = false;
+    notice.textContent = message;
+    notice.classList.toggle("is-error", failed);
+  };
+  if (file.size > 2 * 1024 * 1024) {
+    show("Import files up to 2 MB at a time.", true);
+    input.value = "";
+    return;
+  }
+  _vestImportBusy = true;
+  input.disabled = true;
+  show(`Importing Vest orders from ${file.name}…`);
+  try {
+    const data = await api("/api/journal/import-vest", {
+      method: "POST", headers: {"Content-Type": "text/csv"}, body: await file.text(),
+    });
+    if (!data.ok) throw new Error(data.error || "Unable to import Vest trades.");
+    selectBroker("vest");
+    show(`Vest: ${data.inserted} new executions · ${data.skipped} already imported · ${data.ignored} unfilled or repeated rows skipped · ${data.accounts} account(s).`);
+    await refresh();
+  } catch (error) {
+    show(`Vest import failed: ${error.message}`, true);
+  } finally {
+    _vestImportBusy = false;
+    input.disabled = false;
+    input.value = "";
+  }
+}
+
 async function importCsv(file) {
   if (file && file.size > 2 * 1024 * 1024) { $("statusLine").textContent = "Import files up to 2 MB at a time."; return; }
   if (!file) return;
@@ -2182,6 +2229,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("goalMonthlyInput").addEventListener("input", previewDailyTarget);
   $("goalDaysInput").addEventListener("input", previewDailyTarget);
   $("authGateSignInBtn")?.addEventListener("click", signInWithGoogle);
+  selectBroker(state.broker);
+  $("brokerSelect").addEventListener("change", async (e) => {
+    closeDayModal();
+    closeWeekModal();
+    closeTradeDetail();
+    selectBroker(e.target.value);
+    await refresh();
+  });
+  $("vestCsvFile").addEventListener("change", (e) => importVestCsv(e.target.files?.[0]));
   $("csvFile").addEventListener("change", (e) => importCsv(e.target.files?.[0]));
   $("refreshBtn").addEventListener("click", refresh);
   $("clearBtn").addEventListener("click", clearAll);

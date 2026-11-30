@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Option Riders — Trade Journal (IBKR)</title>
-<meta name="description" content="IBKR trade journal — import Flex CSV, see P&L, win rate, equity curve, and per-symbol performance.">
+<title>Option Riders — Trade Journal</title>
+<meta name="description" content="Vest and IBKR trade journal — import CSV, see P&L, win rate, equity curve, and per-symbol performance.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500..700&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@
     <div class="auth-gate-card">
       <span class="auth-gate-kicker">OptionRiders Journal</span>
       <h2 class="auth-gate-title">Sign in to access your trade journal</h2>
-      <p class="auth-gate-copy">Continue with Google to sync your IBKR account and see your trades, stats, and calendar.</p>
+      <p class="auth-gate-copy">Continue with Google to import Vest trades or sync IBKR and see your stats and calendar.</p>
       <button class="btn btn-primary" type="button" id="authGateSignInBtn">Continue with Google</button>
       <span class="auth-gate-note" id="authGateNote">Your trade history is private to your account.</span>
     </div>
@@ -51,9 +51,16 @@
         <input type="checkbox" id="autoSyncToggle">
         <span>Auto</span>
       </label>
+      <label class="header-filter">Broker
+        <select id="brokerSelect" aria-label="Journal broker"><option value="ibkr">IBKR</option><option value="vest">Vest (USD)</option></select>
+      </label>
+      <label class="btn btn-ghost" title="Upload the CSV from Vest → Order History → Export CSV">
+        <input type="file" id="vestCsvFile" accept=".csv,text/csv" hidden>
+        Import Vest CSV
+      </label>
       <label class="btn btn-ghost">
         <input type="file" id="csvFile" accept=".csv,text/csv,.xml" hidden>
-        Import File
+        Import IBKR File
       </label>
       <button class="btn btn-ghost" id="refreshBtn" type="button">Refresh</button>
       <button class="btn btn-danger-ghost" id="clearBtn" type="button">Clear</button>
@@ -265,6 +272,11 @@
   </section>
 
   <section class="panel panel-help">
+    <div class="panel-head"><h2>Import from Vest</h2></div>
+    <p>Select an account in Vest, open <strong>Order History</strong> and export CSV. Use <strong>Import Vest CSV</strong> above. Repeat for each account; previously imported orders are skipped. Only executed orders are imported, including executed portions of cancelled orders. Export the full history to include entries and exits.</p>
+  </section>
+
+  <section class="panel panel-help">
     <div class="panel-head"><h2>Auto-sync with IBKR (Flex Web Service)</h2></div>
     <ol class="help-list">
       <li>In IBKR Client Portal → <strong>Performance &amp; Reports</strong> → <strong>Flex Queries</strong> → create a <strong>Custom Flex Query</strong>. Section: <strong>Trades</strong>. Format: XML or CSV (both supported).</li>
@@ -272,7 +284,7 @@
       <li>Enable <strong>Flex Web Service</strong> under Reports → Settings → Flex Web Service. Generate a <strong>token</strong>.</li>
       <li>Open <strong>Settings</strong> and enter your Flex reporting token and query ID. Never enter your broker password.</li>
       <li>Click <strong>Sync IBKR</strong> — or flip the <strong>Auto</strong> toggle to poll every 15 min while this tab is open.</li>
-      <li>Or for a one-off: click <strong>Import File</strong> and upload the CSV/XML you downloaded manually.</li>
+      <li>Or for a one-off: click <strong>Import IBKR File</strong> and upload the CSV/XML you downloaded manually.</li>
     </ol>
   </section>
 

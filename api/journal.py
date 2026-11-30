@@ -29,7 +29,7 @@ def _bearer(h) -> str:
 def _query_filters(path: str) -> dict:
     qs = parse_qs(urlparse(path).query)
     out = {}
-    for k in ("from", "to", "symbol", "asset_class"):
+    for k in ("from", "to", "symbol", "asset_class", "broker"):
         v = qs.get(k)
         if v and v[0]:
             out[k] = v[0].strip().upper() if k == "symbol" else v[0].strip()
@@ -123,12 +123,12 @@ class handler(BaseHTTPRequestHandler):
                 date = security.valid_date(_param(self.path, "date"))
                 if not date:
                     return _respond(self, 400, {"error": "missing date"})
-                _respond(self, 200, jc.day_detail(token, date))
+                _respond(self, 200, jc.day_detail(token, date, filters))
             elif action == "week":
                 start = security.valid_date(_param(self.path, "start"))
                 if not start:
                     return _respond(self, 400, {"error": "missing start"})
-                _respond(self, 200, jc.week_detail(token, start))
+                _respond(self, 200, jc.week_detail(token, start, filters))
             elif action == "trade-note":
                 symbol = _param(self.path, "symbol")
                 close_dt = _param(self.path, "close_datetime")
@@ -137,7 +137,7 @@ class handler(BaseHTTPRequestHandler):
                 user_id = jc.verify_user(token)
                 _respond(self, 200, jc.get_trade_note(token, user_id, symbol, close_dt))
             elif action == "open-positions":
-                _respond(self, 200, jc.current_open_positions(token))
+                _respond(self, 200, jc.current_open_positions(token, filters))
             elif action == "bars":
                 symbol = (_param(self.path, "symbol", "") or "").upper().strip()
                 date = _param(self.path, "date", "")
@@ -188,6 +188,13 @@ class handler(BaseHTTPRequestHandler):
                 elif not result.get("ok"):
                     code = result.get("error_code")
                     result = {"ok": False, "error": SYNC_ERRORS.get(code, SYNC_ERRORS["fetch"])}
+                _respond(self, 200, result)
+            elif action == "import-vest":
+                try:
+                    text = body.decode("utf-8-sig")
+                    result = jc.import_vest_csv(token, user_id, text)
+                except (ValueError, UnicodeError) as exc:
+                    raise security.SecurityError(str(exc) if isinstance(exc, ValueError) else "Export a UTF-8 CSV from Vest.") from None
                 _respond(self, 200, result)
             elif action == "import-flex":
                 text = body.decode("utf-8", errors="replace")
