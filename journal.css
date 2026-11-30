@@ -1509,10 +1509,13 @@ body.is-account-loading > section, body.is-account-loading > .journal-plan-grid 
 .sync-notice.is-error { border-color: #b85555; background: #291b23; color: #ffd8d8; }
 .sync-notice[hidden] { display: none; }
 
-/* A compact, neutral account-cost goal; progress reveals net P&L. */
+/* Fuel-style account-cost goal; green recovered, red remaining. */
 .recovery-panel[hidden] { display: none; }
 .recovery-body { padding: 16px 20px; }
-.recovery-body progress { display: block; width: 100%; height: 8px; margin: 12px 0; accent-color: #9da4b3; }
+.recovery-body progress { display: block; width: 100%; height: 16px; margin: 12px 0; appearance: none; -webkit-appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: #b83b45; color: #22c55e; accent-color: #22c55e; }
+.recovery-body progress::-webkit-progress-bar { background: #b83b45; border-radius: 999px; }
+.recovery-body progress::-webkit-progress-value { background: #22c55e; border-radius: 999px 0 0 999px; }
+.recovery-body progress::-moz-progress-bar { background: #22c55e; border-radius: 999px 0 0 999px; }
 .recovery-body progress[hidden] { display: none; }
 .recovery-body summary { cursor: pointer; font-size: 13px; color: var(--muted, #9295a5); }
 body.is-private #recoverySummary, body.is-private #recoveryProgress { filter: blur(8px); user-select: none; }
