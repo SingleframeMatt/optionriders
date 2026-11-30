@@ -109,6 +109,8 @@ class handler(BaseHTTPRequestHandler):
                 _respond(self, 200, security.read_profile(token, user_id))
             elif action == "stats":
                 _respond(self, 200, jc.compute_stats(token, filters))
+            elif action == "recent-trades":
+                _respond(self, 200, jc.recent_net_trades(token, filters))
             elif action == "fills":
                 limit = max(1, min(2000, int(_param(self.path, "limit", "500") or 500)))
                 _respond(self, 200, jc.fetch_user_fills(token, filters, limit=limit))

@@ -306,6 +306,7 @@ function selectBroker(broker) {
   state.currency = state.broker === "vest" ? "USD" : (localStorage.getItem("journal_currency") || "GBP");
   state.baseAlreadyApplied = false;
   loadGoalSettings();
+  if ($("vestFeeNote")) $("vestFeeNote").hidden = state.broker !== "vest";
 }
 
 async function api(path, opts = {}) {
@@ -348,13 +349,14 @@ async function refresh() {
     const goalIsCurrentCal = Number(state.calYear) === now.getFullYear()
       && Number(state.calMonth) === now.getMonth() + 1;
 
-    const [stats, fills, equity, calendar, goalCal] = await Promise.all([
+    const [stats, fills, equity, calendar, goalCal, recentNet] = await Promise.all([
       api(`/api/journal/stats?${qs}`),
       api(`/api/journal/fills?${qs}&limit=300`),
       api(`/api/journal/equity?${qs}`),
       api(`/api/journal/calendar?${calQs.toString()}`),
       goalIsCurrentCal ? Promise.resolve(null)
                        : api(`/api/journal/calendar?${goalQs.toString()}`),
+      broker === "vest" ? api(`/api/journal/recent-trades?${qs}`) : Promise.resolve(null),
     ]);
     if (_session?.user?.id !== userId || broker !== state.broker) return;
     state.baseAlreadyApplied = !!stats.base_currency_applied;
@@ -366,7 +368,7 @@ async function refresh() {
     renderFarm(stats.net_pnl);
     renderSymbolTable(stats.by_symbol);
     renderDayTable(stats.by_day);
-    renderRecentTrades(fills);
+    renderRecentTrades(recentNet || fills, broker === "vest");
     renderFills(fills);
     renderCalendar(calendar);
     document.body.classList.remove("is-account-loading");
@@ -739,21 +741,22 @@ function renderStats(s) {
 
 /* ---------- recent trades (closes only) ---------- */
 
-function renderRecentTrades(fills) {
+function renderRecentTrades(fills, netTrades = false) {
   const tbody = document.querySelector("#recentTradesTable tbody");
   tbody.innerHTML = "";
-  const closes = fills.filter(f => (f.realized_pnl || 0) !== 0);
+  const closes = netTrades ? fills : fills.filter(f => (f.realized_pnl || 0) !== 0);
   closes.slice(0, 40).forEach(r => {
     const tr = document.createElement("tr");
-    const dateStr = fmtDisplayDate((r.trade_date || r.datetime || "").slice(0, 10));
-    const timeStr = fmtDisplayTime(r.datetime);
+    const dateStr = fmtDisplayDate((r.close_date || r.trade_date || r.datetime || "").slice(0, 10));
+    const timeStr = fmtDisplayTime(r.close_datetime || r.datetime);
+    const pnl = netTrades ? r.net_pnl : r.realized_pnl;
     tr.innerHTML = `
       <td>
         <div class="cell-date">${dateStr}</div>
         <div class="cell-time">${timeStr}</div>
       </td>
       <td class="sym">${formatSymbol(r)}</td>
-      <td class="num ${signClass(r.realized_pnl)}">${fmt.money(r.realized_pnl)}</td>`;
+      <td class="num ${signClass(pnl)}">${fmt.money(pnl)}</td>`;
     tbody.appendChild(tr);
   });
   if (!closes.length) tbody.innerHTML = `<tr><td colspan="3" class="muted">No closed trades yet.</td></tr>`;
@@ -805,10 +808,10 @@ function renderOpenPositions(positions) {
       qty_closed: 0,
       position_qty: p.position_qty,
       net_pnl: p.floating_pnl,
-      gross_pnl: p.floating_pnl,
+      gross_pnl: p.gross_pnl ?? p.floating_pnl,
       net_after_comm: p.floating_pnl,
-      realized_pnl: 0.0,
-      commission: 0.0,
+      realized_pnl: p.gross_pnl ?? 0.0,
+      commission: p.commission ?? 0.0,
       net_roi: null,
       fills: p.fills || [],
     };

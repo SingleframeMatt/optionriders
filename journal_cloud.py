@@ -401,6 +401,33 @@ def _compute_stats_via_rpc(bearer_token: str, filters: dict) -> dict | None:
         return None
 
 
+def _vest_net_mode(rows: list[dict]) -> bool:
+    return bool(rows) and all(r.get("source") == "vest_csv" for r in rows)
+
+
+def _cash_totals(rows: list[dict]) -> tuple[float, float, float]:
+    """Sum full-precision execution values; round only at display boundaries."""
+    from math import fsum
+    gross = fsum((r.get("realized_pnl") or 0.0) * (r.get("fx_rate_to_base") or 1.0) for r in rows)
+    fees = fsum((r.get("commission") or 0.0) * (r.get("fx_rate_to_base") or 1.0) for r in rows)
+    return gross, fees, gross + fees
+
+
+def _vest_daily_amounts(rows: list[dict]) -> dict[str, float]:
+    from collections import defaultdict
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row.get("trade_date") or ""].append(row)
+    return {day: _cash_totals(fills)[2] for day, fills in groups.items()}
+
+
+def recent_net_trades(bearer_token: str, filters: dict | None = None) -> list[dict]:
+    rows = fetch_user_fills(bearer_token, filters, limit=100000)
+    trades = trade_journal._build_trades(rows)
+    return sorted([t for t in trades if not t.get("is_open")],
+                  key=lambda t: t.get("close_datetime") or "", reverse=True)[:40]
+
+
 def _compute_stats_from_rows(rows: list[dict]) -> dict:
     if not rows:
         return {
@@ -413,9 +440,10 @@ def _compute_stats_from_rows(rows: list[dict]) -> dict:
             "by_symbol": [], "by_day": [], "by_asset_class": [],
             "base_currency_applied": False,
         }
+    net_mode = _vest_net_mode(rows)
     trades = trade_journal._build_trades(rows)
     has_fx = any((r.get("fx_rate_to_base") or 0) for r in rows)
-    pnls = [t["gross_pnl"] for t in trades]
+    pnls = [t["net_pnl"] if net_mode else t["gross_pnl"] for t in trades]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
     gross_profit = sum(wins)
@@ -429,7 +457,7 @@ def _compute_stats_from_rows(rows: list[dict]) -> dict:
         sym = t["underlying"] or t["symbol"] or "UNKNOWN"
         d = t["close_date"] or ""
         ac = t["asset_class"] or "UNKNOWN"
-        pnl = t["gross_pnl"]
+        pnl = t["net_pnl"] if net_mode else t["gross_pnl"]
         bucket = by_symbol.setdefault(sym, {"pnl": 0.0, "count": 0, "wins": 0})
         bucket["pnl"] += pnl
         bucket["count"] += 1
@@ -438,9 +466,26 @@ def _compute_stats_from_rows(rows: list[dict]) -> dict:
         by_day[d] = by_day.get(d, 0.0) + pnl
         by_class[ac] = by_class.get(ac, 0.0) + pnl
 
+    total_pnl = sum(pnls)
+    after_comm = total_pnl + commissions
+    if net_mode:
+        _, commissions, total_pnl = _cash_totals(rows)
+        after_comm = total_pnl
+        by_day = _vest_daily_amounts(rows)
+        # Totals include entry fees even on positions that remain open.
+        for bucket in by_symbol.values():
+            bucket["pnl"] = 0.0
+        by_class = {}
+        for row in rows:
+            sym = row.get("underlying") or row.get("symbol") or "UNKNOWN"
+            bucket = by_symbol.setdefault(sym, {"pnl": 0.0, "count": 0, "wins": 0})
+            amount = _cash_totals([row])[2]
+            bucket["pnl"] += amount
+            ac = row.get("asset_class") or "UNKNOWN"
+            by_class[ac] = by_class.get(ac, 0.0) + amount
     return {
-        "net_pnl": round(sum(pnls), 2),
-        "net_pnl_after_comm": round(sum(pnls) + commissions, 2),
+        "net_pnl": round(total_pnl, 2),
+        "net_pnl_after_comm": round(after_comm, 2),
         "gross_profit": round(gross_profit, 2),
         "gross_loss": round(gross_loss, 2),
         "commissions": round(commissions, 2),
@@ -535,6 +580,20 @@ def calendar_month(bearer_token: str, year: int, month: int,
     for b in per_day.values():
         b.pop("_trade_keys", None)
 
+    if _vest_net_mode(rows):
+        amounts = _vest_daily_amounts(rows)
+        for day, amount in amounts.items():
+            if first_day <= day <= last_day:
+                bucket = per_day.setdefault(day, {"pnl": 0.0, "trades": 0, "wins": 0})
+                bucket.update(pnl=amount, trades=0, wins=0)
+        for trade in trades:
+            fills = _fills_for_trade(rows, trade.get("account") or "", trade["symbol"],
+                                     trade.get("open_datetime"), trade.get("close_datetime"))
+            for day, amount in _vest_daily_amounts(fills).items():
+                if day in per_day:
+                    per_day[day]["trades"] += 1
+                    per_day[day]["wins"] += int(amount > 0)
+
     days = []
     for day in range(1, last_day_num + 1):
         date_iso = datetime(year, month, day).date().isoformat()
@@ -559,7 +618,7 @@ def calendar_month(bearer_token: str, year: int, month: int,
             if d == 0:
                 continue
             b = per_day.get(datetime(year, month, d).date().isoformat())
-            if b and b["trades"]:
+            if b and (b["trades"] or b["pnl"]):
                 pnl += b["pnl"]
                 active += 1
         weeks.append({"pnl": round(pnl, 2), "active_days": active})
@@ -568,6 +627,8 @@ def calendar_month(bearer_token: str, year: int, month: int,
     lead_blank = (first_weekday + 1) % 7
 
     month_pnl = round(sum(d["pnl"] for d in days), 2)
+    if _vest_net_mode(rows):
+        month_pnl = round(_cash_totals([r for r in rows if first_day <= (r.get("trade_date") or "") <= last_day])[2], 2)
     month_active = sum(1 for d in days if d["trades"])
 
     return {
@@ -646,7 +707,9 @@ def current_open_positions(bearer_token: str, filters: dict | None = None) -> di
                 "position_qty": round(position, 4),
                 "avg_entry_price": metrics["avg_entry_price"],
                 "cost_basis_base": round(cost_basis, 2),
-                "floating_pnl": round(mtm, 2),
+                "floating_pnl": round(_cash_totals(cycle_fills)[2], 2) if _vest_net_mode(cycle_fills) else round(mtm, 2),
+                "gross_pnl": round(_cash_totals(cycle_fills)[0], 2) if _vest_net_mode(cycle_fills) else round(mtm, 2),
+                "commission": round(_cash_totals(cycle_fills)[1], 2) if _vest_net_mode(cycle_fills) else 0.0,
                 "fills": [_fill_summary(f) for f in cycle_fills],
             })
     out.sort(key=lambda p: p.get("open_datetime") or "", reverse=True)
@@ -897,7 +960,7 @@ def _slice_pnl_for_day(trade_fills: list[dict], date_iso: str) -> tuple[float, f
         fx = f.get("fx_rate_to_base") or 1.0
         realized   += (f.get("realized_pnl") or 0.0) * fx
         commission += (f.get("commission")   or 0.0) * fx
-    return round(realized, 2), round(commission, 2)
+    return realized, commission
 
 
 def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) -> dict:
@@ -909,6 +972,7 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
     target = _date.fromisoformat(date_iso)
     cutoff = (target - timedelta(days=180)).isoformat()
     rows = _broker_rows(fetch_fills_window(bearer_token, cutoff, date_iso), filters)
+    net_mode = _vest_net_mode(rows)
     trades = trade_journal._build_trades(rows)
     day_trades = [t for t in trades if t["close_date"] == date_iso]
     day_rows = [r for r in rows if r.get("trade_date") == date_iso and r.get("asset_class") != "CASH"]
@@ -928,7 +992,7 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
         t["net_pnl"] = round(day_pnl + day_comm, 2)
         t["is_win"] = day_pnl > 0
 
-    pnls = [t["gross_pnl"] for t in day_trades]
+    pnls = [t["net_pnl"] if net_mode else t["gross_pnl"] for t in day_trades]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
     gross_profit = sum(wins)
@@ -941,6 +1005,13 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
     for t in sorted(day_trades, key=lambda x: x["close_datetime"] or ""):
         running += t["gross_pnl"]
         intraday.append({"t": t["close_datetime"], "equity": round(running, 2)})
+
+    if net_mode:
+        intraday = []
+        running = 0.0
+        for fill in sorted(day_rows, key=lambda f: f.get("datetime") or ""):
+            running += _cash_totals([fill])[2]
+            intraday.append({"t": fill["datetime"], "equity": round(running, 2)})
 
     meta_by_symbol = {}
     for r in day_rows:
@@ -975,7 +1046,7 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
         tmetrics = _trade_metrics(trade_fills)
         # ROI = P/L ÷ ENTRY notional (opening fills), both in base currency.
         basis = _entry_basis_base(trade_fills)
-        roi = (t["gross_pnl"] / basis * 100.0) if basis else None
+        roi = ((t["net_pnl"] if net_mode else t["gross_pnl"]) / basis * 100.0) if basis else None
         trades_out.append({
             "time": time_str,
             "ticker": t["underlying"] or t["symbol"],
@@ -989,7 +1060,7 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
             "multiplier": meta.get("multiplier"),
             "currency": meta.get("currency"),
             "fill_count": t["fill_count"],
-            "net_pnl": t["gross_pnl"],
+            "net_pnl": t["net_pnl"] if net_mode else t["gross_pnl"],
             "gross_pnl": t["gross_pnl"],
             "net_after_comm": t["net_pnl"],
             "realized_pnl": t["realized_pnl"],
@@ -1040,11 +1111,11 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
             "multiplier": meta.get("multiplier"),
             "currency": meta.get("currency"),
             "fill_count": op["fill_count"],
-            "net_pnl": op["floating_pnl"],
-            "gross_pnl": op["floating_pnl"],
-            "net_after_comm": op["floating_pnl"],
-            "realized_pnl": 0.0,
-            "commission": 0.0,
+            "net_pnl": round(_cash_totals(open_fills)[2], 2) if net_mode else op["floating_pnl"],
+            "gross_pnl": round(_cash_totals(open_fills)[0], 2) if net_mode else op["floating_pnl"],
+            "net_after_comm": round(_cash_totals(open_fills)[2], 2) if net_mode else op["floating_pnl"],
+            "realized_pnl": round(_cash_totals(open_fills)[0], 2) if net_mode else 0.0,
+            "commission": round(_cash_totals(open_fills)[1], 2) if net_mode else 0.0,
             "net_roi": None,
             "is_open": True,
             "position_qty": op["position_qty"],
@@ -1057,15 +1128,22 @@ def day_detail(bearer_token: str, date_iso: str, filters: dict | None = None) ->
             "fills": [_fill_summary(f) for f in open_fills],
         })
 
+    period_gross = sum(t["gross_pnl"] for t in day_trades)
+    period_net = sum(pnls)
+    after_comm = period_gross + commissions
+    if net_mode:
+        period_gross, commissions, period_net = _cash_totals(day_rows)
+        after_comm = period_net
+
     return {
         "date": date_iso,
         "total_trades": len(day_trades) + len(open_positions),
         "open_count": len(open_positions),
         "fill_count": len(day_rows),
         "close_count": len(day_trades),
-        "gross_pnl": round(sum(pnls), 2),
-        "net_pnl": round(sum(pnls), 2),
-        "net_after_commissions": round(sum(pnls) + commissions, 2),
+        "gross_pnl": round(period_gross, 2),
+        "net_pnl": round(period_net, 2),
+        "net_after_commissions": round(after_comm, 2),
         "commissions": round(commissions, 2),
         "wins": len(wins),
         "losses": len(losses),
@@ -1089,6 +1167,7 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
     # rationale as day_detail — enough to see opens that closed this week).
     cutoff = (start_dt - timedelta(days=180)).isoformat()
     rows = _broker_rows(fetch_fills_window(bearer_token, cutoff, end_iso), filters)
+    net_mode = _vest_net_mode(rows)
     trades = trade_journal._build_trades(rows)
     week_trades = [t for t in trades if t["close_date"] in days_iso]
     week_rows = [r for r in rows if r.get("trade_date") in days_iso and r.get("asset_class") != "CASH"]
@@ -1108,9 +1187,9 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
             if d_pnl == 0 and d_comm == 0:
                 continue
             b = per_day[d]
-            b["pnl"] += d_pnl
+            b["pnl"] += d_pnl + d_comm if net_mode else d_pnl
             b["trades"] += 1
-            if d_pnl > 0:
+            if (d_pnl + d_comm if net_mode else d_pnl) > 0:
                 b["wins"] += 1
             week_pnl_total += d_pnl
             week_comm_total += d_comm
@@ -1121,6 +1200,10 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
         t["commission"] = round(week_comm_total, 2)
         t["net_pnl"] = round(week_pnl_total + week_comm_total, 2)
         t["is_win"] = week_pnl_total > 0
+
+    if net_mode:
+        for day, amount in _vest_daily_amounts(week_rows).items():
+            per_day[day]["pnl"] = amount
 
     weekday_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     day_summaries = []
@@ -1137,7 +1220,7 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
             "win_rate": round(win_rate, 2),
         })
 
-    pnls = [t["gross_pnl"] for t in week_trades]
+    pnls = [t["net_pnl"] if net_mode else t["gross_pnl"] for t in week_trades]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
     gross_profit = sum(wins)
@@ -1180,7 +1263,7 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
         tmetrics = _trade_metrics(trade_fills)
         # ROI = P/L ÷ ENTRY notional (opening fills), both in base currency.
         basis = _entry_basis_base(trade_fills)
-        roi = (t["gross_pnl"] / basis * 100.0) if basis else None
+        roi = ((t["net_pnl"] if net_mode else t["gross_pnl"]) / basis * 100.0) if basis else None
         trades_out.append({
             "time": time_str,
             "trade_date": t["close_date"],
@@ -1195,7 +1278,7 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
             "multiplier": meta.get("multiplier"),
             "currency": meta.get("currency"),
             "fill_count": t["fill_count"],
-            "net_pnl": t["gross_pnl"],
+            "net_pnl": t["net_pnl"] if net_mode else t["gross_pnl"],
             "gross_pnl": t["gross_pnl"],
             "net_after_comm": t["net_pnl"],
             "realized_pnl": t["realized_pnl"],
@@ -1212,13 +1295,20 @@ def week_detail(bearer_token: str, start_iso: str, filters: dict | None = None) 
             "fills": [_fill_summary(f) for f in trade_fills],
         })
 
+    period_gross = sum(t["gross_pnl"] for t in week_trades)
+    period_net = sum(pnls)
+    after_comm = period_gross + commissions
+    if net_mode:
+        period_gross, commissions, period_net = _cash_totals(week_rows)
+        after_comm = period_net
+
     return {
         "start": start_iso,
         "end": end_iso,
         "days": day_summaries,
         "total_trades": len(week_trades),
-        "gross_pnl": round(sum(pnls), 2),
-        "net_pnl": round(sum(pnls), 2),
+        "gross_pnl": round(period_gross, 2),
+        "net_pnl": round(period_net, 2),
         "commissions": round(commissions, 2),
         "wins": len(wins),
         "losses": len(losses),
