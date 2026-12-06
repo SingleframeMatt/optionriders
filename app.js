@@ -1,5 +1,5 @@
 /* ============================================
-   Option Riders — Application Logic
+   The Usual Profits — Application Logic
    ============================================ */
 
 const DASHBOARD_DATA = {
@@ -157,8 +157,8 @@ const AUTH_STATE = {
 let _supabase = null;
 
 const APP_CONFIG = {
-  tradingViewProductName: "OptionRiders TradingView Script Bundle",
-  tradingViewProductDescription: "Both private OptionRiders indicators, including ongoing updates.",
+  tradingViewProductName: "The Usual Profits TradingView Script Bundle",
+  tradingViewProductDescription: "Both private The Usual Profits indicators, including ongoing updates.",
   monthlyPlan: {
     link: "",
     name: "Monthly Access",
@@ -307,8 +307,8 @@ function renderProductOffer() {
   const lifetimeBuyBtn = document.getElementById('lifetimePlanBuyBtn');
   if (!section || !title || !description || !note || !monthlyName || !monthlyPrice || !monthlyDescription || !monthlyBuyBtn || !lifetimeName || !lifetimePrice || !lifetimeDescription || !lifetimeBuyBtn) return;
 
-  title.textContent = APP_CONFIG.tradingViewProductName || 'OptionRiders TradingView Script Bundle';
-  description.textContent = APP_CONFIG.tradingViewProductDescription || 'Both private OptionRiders indicators, including ongoing updates.';
+  title.textContent = APP_CONFIG.tradingViewProductName || 'The Usual Profits TradingView Script Bundle';
+  description.textContent = APP_CONFIG.tradingViewProductDescription || 'Both private The Usual Profits indicators, including ongoing updates.';
 
   const plans = [
     { config: APP_CONFIG.monthlyPlan, nameEl: monthlyName, priceEl: monthlyPrice, descEl: monthlyDescription, buttonEl: monthlyBuyBtn },
@@ -3650,7 +3650,7 @@ async function fetchMarketData(forceFresh = false) {
 
   } catch (err) {
     // Silent fail — static dashboard data remains visible
-    console.warn('[Option Riders] Live market data unavailable:', err.message);
+    console.warn('[The Usual Profits] Live market data unavailable:', err.message);
   }
 }
 

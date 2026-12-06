@@ -1,6 +1,6 @@
-# Option Riders
+# The Usual Profits
 
-Option Riders is a live intraday trading dashboard focused on high-signal watchlists, USD red-folder macro events, and Barchart-powered options flow.
+The Usual Profits is a live intraday trading dashboard focused on high-signal watchlists, USD red-folder macro events, and Barchart-powered options flow.
 
 ## Features
 
@@ -35,7 +35,7 @@ This project is set up for Vercel:
 
 ## Accounts
 
-Option Riders supports lightweight Google sign-in in the browser.
+The Usual Profits supports lightweight Google sign-in in the browser.
 
 Set this environment variable in Vercel and locally before using sign-in:
 
@@ -128,7 +128,7 @@ APP_URL=https://www.optionriders.com   # base URL for Stripe redirect_url
 
 ### Stripe dashboard setup
 
-1. In Stripe, create a **Product** called "Option Riders Dashboard".
+1. In Stripe, create a **Product** called "The Usual Profits Dashboard".
 2. Add a **recurring price** (e.g. $19/month) and copy the `price_...` ID
    into `STRIPE_DASHBOARD_PRICE_ID`.
 3. Go to **Developers → Webhooks** and add an endpoint:

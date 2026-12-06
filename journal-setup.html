@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="icon" type="image/svg+xml" href="assets/the-usual-profits-mark.svg">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>IBKR Setup Guide — Option Riders Journal</title>
-<meta name="description" content="Step-by-step guide to connect your Interactive Brokers account to the Option Riders Trade Journal.">
+<title>IBKR Setup Guide — The Usual Profits Journal</title>
+<meta name="description" content="Step-by-step guide to connect your Interactive Brokers account to The Usual Profits Trade Journal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -262,7 +263,7 @@
 
   <header class="journal-header">
     <a class="logo" href="index.html" aria-label="Back to dashboard">
-      <img class="logo-image" src="assets/optionriders-horse-transparent.png" alt="Option Riders">
+      <img class="logo-image" src="assets/the-usual-profits-mark.svg" alt="The Usual Profits">
       <div class="logo-copy">
         <span class="logo-title">Setup Guide</span>
         <span class="logo-tagline">Connect IBKR to the Journal</span>
@@ -277,7 +278,7 @@
     <section class="setup-hero">
       <span class="setup-kicker">Takes about 5 minutes</span>
       <h1>Connect your IBKR account</h1>
-      <p>Option Riders reads your trades directly from Interactive Brokers using a feature called <strong>Flex Web Service</strong>. The journal server uses your reporting token to request your trade report from IBKR. It does not need your broker password or trading permissions. Follow these three parts in order.</p>
+      <p>The Usual Profits reads your trades directly from Interactive Brokers using a feature called <strong>Flex Web Service</strong>. The journal server uses your reporting token to request your trade report from IBKR. It does not need your broker password or trading permissions. Follow these three parts in order.</p>
     </section>
 
     <nav class="setup-toc">
@@ -291,14 +292,14 @@
       </a>
       <a href="#part3">
         <span class="setup-toc-num">03</span>
-        <span class="setup-toc-title">Paste into Option Riders</span>
+        <span class="setup-toc-title">Paste into The Usual Profits</span>
       </a>
     </nav>
 
     <section id="part1" class="setup-section">
       <div class="setup-section-label">Part 01</div>
       <h2>Enable the Flex Web Service &amp; get your token</h2>
-      <p>The token lets Option Riders request your report on your behalf. It can be revoked at any time from the same page.</p>
+      <p>The token lets The Usual Profits request your report on your behalf. It can be revoked at any time from the same page.</p>
 
       <ol class="setup-steps">
         <li>
@@ -329,7 +330,7 @@
     <section id="part2" class="setup-section">
       <div class="setup-section-label">Part 02</div>
       <h2>Create the Flex Query</h2>
-      <p>A Flex Query is a saved report definition. Option Riders will request this report every time you click Sync.</p>
+      <p>A Flex Query is a saved report definition. The Usual Profits will request this report every time you click Sync.</p>
 
       <ol class="setup-steps">
         <li>
@@ -342,7 +343,7 @@
         </li>
         <li>
           <h3>Name it</h3>
-          <div class="body">Use anything memorable — e.g. <code>OptionRiders Journal</code>.</div>
+          <div class="body">Use anything memorable — e.g. <code>The Usual Profits Journal</code>.</div>
         </li>
         <li>
           <h3>Add the <em>Trades</em> section</h3>
@@ -413,7 +414,7 @@
 
     <section id="part3" class="setup-section">
       <div class="setup-section-label">Part 03</div>
-      <h2>Paste them into Option Riders</h2>
+      <h2>Paste them into The Usual Profits</h2>
       <p>Sync requests pass securely through the journal server to IBKR. When secure storage is enabled, reporting credentials are encrypted on the server. Otherwise, they remain only in the open tab until it closes or reloads.</p>
 
       <ol class="setup-steps">

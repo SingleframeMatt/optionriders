@@ -1,4 +1,4 @@
-/* Option Riders — Trade Journal front-end */
+/* The Usual Profits — Trade Journal front-end */
 
 const $ = (id) => document.getElementById(id);
 

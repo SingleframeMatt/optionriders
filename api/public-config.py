@@ -12,10 +12,10 @@ class handler(BaseHTTPRequestHandler):
             # --- Legacy Google client ID (kept for fallback display) ---
             "googleClientId": os.environ.get("GOOGLE_CLIENT_ID", ""),
             "stripePaymentLink": os.environ.get("STRIPE_PAYMENT_LINK", ""),
-            "tradingViewProductName": os.environ.get("TRADINGVIEW_PRODUCT_NAME", "OptionRiders TradingView Script Bundle"),
+            "tradingViewProductName": os.environ.get("TRADINGVIEW_PRODUCT_NAME", "The Usual Profits TradingView Script Bundle"),
             "tradingViewProductDescription": os.environ.get(
                 "TRADINGVIEW_PRODUCT_DESCRIPTION",
-                "Both private OptionRiders indicators, including ongoing updates.",
+                "Both private The Usual Profits indicators, including ongoing updates.",
             ),
             "tradingViewProductPriceLabel": os.environ.get("TRADINGVIEW_PRODUCT_PRICE_LABEL", ""),
             "tradingViewMonthlyLink": os.environ.get("TRADINGVIEW_MONTHLY_LINK", ""),
@@ -23,14 +23,14 @@ class handler(BaseHTTPRequestHandler):
             "tradingViewMonthlyPrice": os.environ.get("TRADINGVIEW_MONTHLY_PRICE", "$39/month"),
             "tradingViewMonthlyDescription": os.environ.get(
                 "TRADINGVIEW_MONTHLY_DESCRIPTION",
-                "Monthly access to both OptionRiders TradingView scripts, including ongoing updates.",
+                "Monthly access to both The Usual Profits TradingView scripts, including ongoing updates.",
             ),
             "tradingViewLifetimeLink": os.environ.get("TRADINGVIEW_LIFETIME_LINK", ""),
             "tradingViewLifetimeName": os.environ.get("TRADINGVIEW_LIFETIME_NAME", "Lifetime Access"),
             "tradingViewLifetimePrice": os.environ.get("TRADINGVIEW_LIFETIME_PRICE", "$400 one-time"),
             "tradingViewLifetimeDescription": os.environ.get(
                 "TRADINGVIEW_LIFETIME_DESCRIPTION",
-                "One payment for lifetime access to both OptionRiders TradingView scripts.",
+                "One payment for lifetime access to both The Usual Profits TradingView scripts.",
             ),
         }).encode("utf-8")
         self.send_response(200)
