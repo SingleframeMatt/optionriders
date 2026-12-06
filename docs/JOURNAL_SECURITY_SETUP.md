@@ -28,7 +28,7 @@ In the existing Vercel project's **Settings → Environment Variables**, select 
 | `JOURNAL_SECURITY_STORAGE` | `1`, only after the SQL migration succeeds. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Verify the existing private service-role key points to the same Supabase project. |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Verify the existing project values. The anon key is public by design; database policies provide protection. |
-| `APP_URL` | `https://www.optionriders.com` (or the exact production origin you use). |
+| `APP_URL` | `https://www.theusualprofits.com` (or the exact production origin you use). |
 
 Redeploy the latest commit after saving these variables. Preview deployments should use a separate Supabase project and their own key. Do not share production broker credentials with preview environments.
 

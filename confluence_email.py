@@ -40,8 +40,8 @@ T_BRIGHT  = "#ffffff"
 MONO = "'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace"
 SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 
-DASHBOARD_URL = "https://optionriders.com"
-LOGO_URL = "https://optionriders.com/assets/optionriders-horse-transparent.png"
+DASHBOARD_URL = "https://theusualprofits.com"
+LOGO_URL = "https://theusualprofits.com/assets/optionriders-horse-transparent.png"
 
 
 def _as_dict(r) -> dict:

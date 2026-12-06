@@ -51,7 +51,7 @@ Google setup:
 4. Add these `Authorized JavaScript origins`:
    `http://127.0.0.1:8125`
    `http://localhost:8125`
-   `https://www.optionriders.com`
+   `https://www.theusualprofits.com`
 5. Copy the client ID into `.env` locally and into your Vercel project environment variables as `GOOGLE_CLIENT_ID`.
 6. Restart the local server after updating `.env`.
 
@@ -81,7 +81,7 @@ User-added tickers remain saved in local browser storage.
 Intended production domain:
 
 ```text
-https://www.optionriders.com
+https://www.theusualprofits.com
 ```
 
 ---
@@ -107,7 +107,7 @@ STRIPE_SECRET_KEY=              # sk_live_... (use sk_test_... for local dev)
 STRIPE_WEBHOOK_SECRET=          # whsec_... from Stripe Dashboard → Webhooks
 STRIPE_DASHBOARD_PRICE_ID=      # price_... recurring price for dashboard sub
 DASHBOARD_TRIAL_DAYS=7          # free trial length in days (default: 7)
-APP_URL=https://www.optionriders.com   # base URL for Stripe redirect_url
+APP_URL=https://www.theusualprofits.com   # base URL for Stripe redirect_url
 ```
 
 ### Supabase setup
@@ -122,7 +122,7 @@ APP_URL=https://www.optionriders.com   # base URL for Stripe redirect_url
 4. Under **Authentication → URL Configuration**, add the following to
    **Redirect URLs**:
    - `http://127.0.0.1:8125/`
-   - `https://www.optionriders.com/`
+   - `https://www.theusualprofits.com/`
 5. Copy `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`
    from **Project Settings → API** into your `.env` and Vercel environment.
 
@@ -132,7 +132,7 @@ APP_URL=https://www.optionriders.com   # base URL for Stripe redirect_url
 2. Add a **recurring price** (e.g. $19/month) and copy the `price_...` ID
    into `STRIPE_DASHBOARD_PRICE_ID`.
 3. Go to **Developers → Webhooks** and add an endpoint:
-   - URL: `https://www.optionriders.com/api/stripe-webhook`
+   - URL: `https://www.theusualprofits.com/api/stripe-webhook`
    - Events to send:
      - `checkout.session.completed`
      - `customer.subscription.created`

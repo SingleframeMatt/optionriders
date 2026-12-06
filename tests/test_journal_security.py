@@ -77,6 +77,15 @@ class JournalSecurityTests(unittest.TestCase):
             self.assertEqual(request()[0], 401)
             save.assert_not_called()
 
+    def test_rebrand_origins_keep_auth_required(self):
+        fake_cloud.verify_user.return_value = None
+        for origin in ('https://theusualprofits.com', 'https://www.theusualprofits.com'):
+            with self.subTest(origin=origin):
+                self.assertEqual(request(origin=origin, token=None)[0], 401)
+        for origin in ('https://theusualprofits.com.evil.example', 'http://www.theusualprofits.com'):
+            with self.subTest(origin=origin):
+                self.assertEqual(request(origin=origin)[0], 403)
+
     def test_untrusted_origin_rejected_before_auth(self):
         self.assertEqual(request(origin='https://evil.example')[0], 403)
         fake_cloud.verify_user.assert_not_called()

@@ -26,7 +26,8 @@ class SecurityError(Exception):
 def trusted_origin(origin):
     if not origin:
         return True  # CLI/server requests still require a valid bearer token.
-    allowed = {"https://optionriders.com", "https://www.optionriders.com"}
+    allowed = {"https://theusualprofits.com", "https://www.theusualprofits.com",
+               "https://optionriders.com", "https://www.optionriders.com"}
     configured = os.getenv("APP_URL", "")
     if configured:
         p = urlsplit(configured)
