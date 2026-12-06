@@ -2,6 +2,8 @@
   <title id="title">The Usual Profits</title>
   <rect width="512" height="512" rx="100" fill="#101010"/>
   <g fill="#f7f1e7">
+    <rect x="108" y="112" width="9" height="32"/>
+    <rect x="297" y="389" width="9" height="32"/>
     <path d="M80 143h65v128c0 32 14 48 39 48 13 0 24-5 36-16l48-42v57c0 50-32 78-83 78-65 0-105-39-105-105z"/>
     <path d="M222 143h123c58 0 91 30 91 76 0 48-34 78-92 78h-12v93h-61V247h72c21 0 32-10 32-27s-11-27-32-27h-43l-78 78z"/>
   </g>
