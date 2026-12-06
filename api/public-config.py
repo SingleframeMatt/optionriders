@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = json.dumps({
+        config = {
             # --- Supabase (safe to expose — anon key only) ---
             "supabaseUrl": os.environ.get("SUPABASE_URL", ""),
             "supabaseAnonKey": os.environ.get("SUPABASE_ANON_KEY", ""),
@@ -32,7 +32,13 @@ class handler(BaseHTTPRequestHandler):
                 "TRADINGVIEW_LIFETIME_DESCRIPTION",
                 "One payment for lifetime access to both The Usual Profits TradingView scripts.",
             ),
-        }).encode("utf-8")
+        }
+        # Legacy deployment overrides should not bring back the former brand.
+        for key in ("tradingViewProductName", "tradingViewProductDescription",
+                    "tradingViewMonthlyName", "tradingViewMonthlyDescription",
+                    "tradingViewLifetimeName", "tradingViewLifetimeDescription"):
+            config[key] = config[key].replace("OptionRiders", "The Usual Profits").replace("Option Riders", "The Usual Profits")
+        body = json.dumps(config).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
