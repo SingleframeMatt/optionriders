@@ -12,6 +12,19 @@
       "status": 404
     },
     {
+      "src": "/((?!api(?:/|$)).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.optionriders.com"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://www.theusualprofits.com/$1"
+      }
+    },
+    {
       "src": "/journal(?:\\.html)?",
       "headers": {
         "Content-Security-Policy": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://open.er-api.com https://api.frankfurter.app; frame-src https://s.tradingview.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
