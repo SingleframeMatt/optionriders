@@ -677,25 +677,46 @@ function renderFarm() {
   const target = prefs.amount;
   const profit = net * prefs.rate;
   const b = recoveryBuild(profit, target);
-  // Seven full courses and five narrowing gable courses: exactly 100 bricks.
-  const courses = [10,10,10,10,10,10,10,10,8,6,4,2];
-  let bricks = "", i = 0;
-  courses.forEach((columns, row) => {
-    for (let col = 0; col < columns; col++, i++) {
-      const x = 50 + (10 - columns) * 15 + col * 30, y = 266 - row * 18;
-      const fraction = Math.max(0, Math.min(1, (b.earned - i * b.unit) / b.unit));
-      bricks += `<g><title>Brick ${i + 1}: ${gbp(b.unit)} · ${Math.round(fraction * 100)}% earned</title><rect x="${x}" y="${y}" width="27" height="15" rx="2" fill="#182a30" stroke="#2b4147"/>${fraction > 0 ? `<rect x="${x}" y="${y}" width="${27 * fraction}" height="15" rx="2" fill="#54cba5"/>` : ""}</g>`;
+  // Only completed bricks receive an image URL. Locked pieces never render a preview.
+  // Reveal from the foundation upwards; the full picture is visible at 100 bricks.
+  let tiles = "";
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 10; col++) {
+      const brick = (9 - row) * 10 + col;
+      const tile = row * 10 + col;
+      tiles += `<div class="reveal-brick" data-reward-tile="${tile}" title="Brick ${brick + 1} · ${gbp(b.unit)} profit milestone"><span aria-hidden="true"></span></div>`;
     }
-  });
-  stage.innerHTML = `<svg class="build-wall" viewBox="0 0 400 320" role="img" aria-label="House worth ${gbp(target)}: ${b.complete} of 100 bricks built"><path d="M38 150 L198 48 L360 150 M45 153 V287 H355 V153" fill="none" stroke="${b.progress >= 1 ? '#54cba5' : '#567077'}" stroke-width="2" stroke-linejoin="round"/>${bricks}<path d="M174 283 V231 H224 V283 M84 186 H130 V220 H84 Z M268 186 H314 V220 H268 Z" fill="none" stroke="#91aaa9" stroke-width="2" opacity=".55"/><path d="M25 287 H375" stroke="#5d767b" stroke-width="3"/><text x="200" y="310" text-anchor="middle" fill="#9aadb3" font-size="11" letter-spacing="1">${b.complete} / 100 BRICKS · ${gbp(b.unit)} EACH</text></svg>`;
-  $("kingdomRank").textContent = "The complete house · Vest account costs";
+  }
+  stage.innerHTML = `<div class="reveal-wrap"><div class="reveal-mosaic${b.complete === 100 ? ' is-complete' : ''}" role="img" aria-label="Surprise picture: ${b.complete} of 100 pieces revealed">${tiles}</div><div class="reveal-caption">${b.complete} / 100 PIECES · ${gbp(b.unit)} PER BRICK</div></div>`;
+  if (b.complete > 0) loadRevealPieces(stage.querySelector(".reveal-mosaic"));
+  $("kingdomRank").textContent = "The complete picture · Vest account costs";
   $("kingdomNet").textContent = gbp(target);
   $("kingdomNet").className = "kingdom-net neutral";
   $("kingdomNextLabel").textContent = "Account costs recovered";
   $("kingdomNextPct").textContent = `${(b.progress * 100).toFixed(1)}%`;
   $("kingdomBarFill").style.width = `${b.progress * 100}%`;
   $("kingdomNextGoal").textContent = `${gbp(b.remaining)} remaining · ${gbp(profit)} imported net P&L`;
-  $("kingdomMilestones").innerHTML = `<p class="build-caption">100 bricks build the whole house. Each ${gbp(b.unit)} of cumulative net profit adds a brick; losses reduce progress.</p><p class="build-caption">${recoveryPeriod()}. Based on imported trades after fees, converted at $1 = £${prefs.rate}. Excludes funding and payouts. Does not reset monthly.</p>${profit < 0 ? `<p class="build-deficit">${gbp(-profit)} below trading break-even. The house starts building once net profit turns positive.</p>` : ''}`;
+  $("kingdomMilestones").innerHTML = `<p class="build-caption">Each completed ${gbp(b.unit)} profit brick reveals one piece of your surprise picture. All 100 bricks reveal the full image; losses cover pieces again.</p><p class="build-caption">${recoveryPeriod()}. Based on imported trades after fees, converted at $1 = £${prefs.rate}. Excludes funding and payouts. Does not reset monthly.</p>${profit < 0 ? `<p class="build-deficit">${gbp(-profit)} below trading break-even. The picture starts revealing once net profit earns the first brick.</p>` : ''}`;
+}
+
+async function loadRevealPieces(mosaic) {
+  const userId = _session?.user?.id;
+  try {
+    const reward = await api("/api/journal/recovery-reward");
+    if (_session?.user?.id !== userId || !mosaic.isConnected || state.broker !== "vest") return;
+    for (const piece of reward.tiles || []) {
+      if (!Number.isInteger(piece.tile) || piece.tile < 0 || piece.tile >= 100
+          || !/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(piece.image)) continue;
+      const brick = mosaic.querySelector(`[data-reward-tile="${piece.tile}"]`);
+      if (!brick) continue;
+      const img = document.createElement("img");
+      img.alt = ""; img.draggable = false; img.decoding = "async"; img.src = piece.image;
+      brick.replaceChildren(img);
+      brick.classList.add("is-earned");
+    }
+  } catch (_) {
+    if (mosaic.isConnected) mosaic.setAttribute("aria-label", "Reward image unavailable. Refresh to try again; your progress is saved.");
+  }
 }
 
 function renderStats(s) {

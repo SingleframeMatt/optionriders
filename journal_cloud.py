@@ -1504,3 +1504,45 @@ def sync_from_ibkr(bearer_token: str, user_id: str,
         return {"ok": False, "error_code": "network_timeout" if stage == "fetch" else stage}
     except Exception:
         return {"ok": False, "error_code": stage}
+
+
+def recovery_reward(bearer_token: str) -> dict:
+    """Return only earned image pieces, never an original-image URL or locked tiles."""
+    import math
+    import journal_security as security
+    response = requests.get(
+        f"{SUPABASE_URL}/auth/v1/user",
+        headers=_rest_headers(bearer_token), timeout=8)
+    if response.status_code != 200:
+        raise security.SecurityError("Sign in to reveal your reward.", 401)
+    prefs = response.json().get("user_metadata", {}).get("journal_recovery_target") or {}
+    amount, rate = prefs.get("amount"), prefs.get("rate")
+    if (isinstance(amount, bool) or isinstance(rate, bool)
+            or not isinstance(amount, (int, float)) or not isinstance(rate, (int, float))
+            or not math.isfinite(amount) or not math.isfinite(rate)
+            or not 0 < amount <= 999999999.99 or not 0 < rate <= 1000):
+        return {"complete": 0, "tiles": []}
+    start = prefs.get("startDate")
+    if start:
+        start = security.valid_date(start)
+    # Use the same daily realized results as the recovery panel, with caller RLS.
+    points = equity_curve(bearer_token, {"broker": "vest"})
+    profit = sum(p["pnl"] for p in points if not start or p["date"] >= start) * rate
+    complete = min(100, max(0, math.floor(profit / (amount / 100) + 1e-9)))
+    if not complete:
+        return {"complete": 0, "tiles": []}
+    key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not key:
+        raise security.SecurityError("Reward image is temporarily unavailable.", 503)
+    reward = requests.get(
+        f"{SUPABASE_URL}/storage/v1/object/authenticated/journal-private-rewards/reveal-01.json",
+        headers={"apikey": key, "Authorization": f"Bearer {key}"}, timeout=15)
+    if reward.status_code != 200:
+        raise security.SecurityError("Reward image is temporarily unavailable.", 503)
+    pieces = reward.json()
+    if not isinstance(pieces, list) or len(pieces) != 100:
+        raise security.SecurityError("Reward image is temporarily unavailable.", 503)
+    return {"complete": complete, "tiles": [
+        {"tile": tile, "image": "data:image/webp;base64," + pieces[tile]}
+        for tile in range(100) if (9 - tile // 10) * 10 + tile % 10 < complete
+    ]}

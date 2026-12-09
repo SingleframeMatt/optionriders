@@ -1553,3 +1553,12 @@ body.is-account-loading > .journal-disclosure { visibility: hidden; }
 .panel-kingdom .kingdom-net { font-size: clamp(24px, 3vw, 36px); }
 
 .panel-kingdom[hidden] { display: none; }
+
+/* Surprise reward: opaque locked bricks, earned image pieces only. */
+.reveal-wrap { width: 100%; max-width: 340px; }
+.reveal-mosaic { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); aspect-ratio: 1; background: #101b24; overflow: hidden; border-radius: 8px; border: 1px solid #2b4147; }
+.reveal-brick { min-width: 0; aspect-ratio: 1; position: relative; background: linear-gradient(145deg, #1d3038, #14242c); box-shadow: inset 0 0 0 1px #0a141c, inset 0 2px 0 #31454d; }
+.reveal-brick.is-earned { background: #101b24; box-shadow: none; }
+.reveal-brick img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; }
+.reveal-caption { margin-top: 12px; color: var(--text-secondary); text-align: center; font-family: var(--font-mono, monospace); font-size: 11px; letter-spacing: .05em; }
+.reveal-mosaic.is-complete { border-color: #54cba5; }

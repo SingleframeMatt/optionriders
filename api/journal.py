@@ -107,6 +107,8 @@ class handler(BaseHTTPRequestHandler):
                 _respond(self, 200, security.connection(user_id))
             elif action == "profile":
                 _respond(self, 200, security.read_profile(token, user_id))
+            elif action == "recovery-reward":
+                _respond(self, 200, jc.recovery_reward(token))
             elif action == "stats":
                 _respond(self, 200, jc.compute_stats(token, filters))
             elif action == "recent-trades":
