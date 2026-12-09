@@ -1551,3 +1551,5 @@ body.is-account-loading > .journal-disclosure { visibility: hidden; }
 .panel-kingdom .kingdom-bar { background: #182a30; }
 .panel-kingdom .kingdom-bar-fill { background: #54cba5; }
 .panel-kingdom .kingdom-net { font-size: clamp(24px, 3vw, 36px); }
+
+.panel-kingdom[hidden] { display: none; }
