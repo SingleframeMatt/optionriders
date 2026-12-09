@@ -629,14 +629,13 @@ function renderGoalPath(pnl) {
 
 /* ---------- The Build (all-time P&L brought to life: foundation → topped out) ---------- */
 
-// Each brick is an equal profit milestone; the final brick may be smaller.
+// The complete house has 100 equal bricks, together worth the account-cost target.
 // Losses reduce earned bricks. Account purchase costs define the whole build.
 function recoveryBuild(net, target) {
-  const unit = Math.max(250, Math.ceil(target / 200 / 250) * 250);
-  const count = Math.ceil(target / unit);
+  const count = 100, unit = target / count;
   const earned = Math.max(0, Math.min(target, net));
   return { unit, count, earned, progress: earned / target,
-    complete: Math.min(count, Math.floor(earned / unit) + (earned === target && target % unit > 0 ? 1 : 0)),
+    complete: Math.min(count, Math.floor(earned / unit + 1e-9)),
     remaining: Math.max(0, target - net) };
 }
 
@@ -648,7 +647,6 @@ function renderFarm() {
   if (state.broker !== "vest") return;
   const prefs = recoverySettings();
   const net = state.recoveryNet;
-  const usd = n => new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"}).format(n);
   const gbp = n => new Intl.NumberFormat("en-GB", {style:"currency", currency:"GBP"}).format(n);
   $("kingdomSub").textContent = "Brick by brick · recovering your Vest account costs";
   if (!prefs || !Number.isFinite(net)) {
@@ -662,27 +660,28 @@ function renderFarm() {
     $("kingdomMilestones").textContent = "";
     return;
   }
-  const target = prefs.amount / prefs.rate;
-  const b = recoveryBuild(net, target);
-  const cols = 12, rows = Math.ceil(b.count / cols);
-  let bricks = "";
-  for (let i = 0; i < b.count; i++) {
-    const row = Math.floor(i / cols), col = i % cols;
-    const x = 14 + col * 30 + (row % 2 ? 14 : 0), y = 52 + (rows - 1 - row) * 16;
-    const value = Math.min(b.unit, target - i * b.unit);
-    const fraction = Math.max(0, Math.min(1, (b.earned - i * b.unit) / value));
-    bricks += `<g><title>Brick ${i + 1}: ${usd(value)} · ${Math.round(fraction * 100)}% earned</title><rect x="${x}" y="${y}" width="27" height="12" rx="2" fill="#182a30" stroke="#2b4147"/>${fraction > 0 ? `<rect x="${x}" y="${y}" width="${27 * fraction}" height="12" rx="2" fill="#54cba5"/>` : ""}</g>`;
-  }
-  const height = 88 + rows * 16;
-  stage.innerHTML = `<svg class="build-wall" viewBox="0 0 400 ${height}" role="img" aria-label="${b.complete} of ${b.count} profit bricks earned"><text x="14" y="25" fill="#9aadb3" font-size="11" letter-spacing="2">THE FOUNDATION OF YOUR COMEBACK</text>${bricks}<path d="M10 ${height - 28} H390" stroke="#5d767b" stroke-width="2"/><text x="14" y="${height - 8}" fill="#9aadb3" font-size="10">${b.complete} / ${b.count} BRICKS</text><text x="385" y="${height - 8}" text-anchor="end" fill="${b.progress >= 1 ? '#54cba5' : '#9aadb3'}" font-size="10">${b.progress >= 1 ? 'BUILD COMPLETE' : 'ONE MILESTONE AT A TIME'}</text></svg>`;
-  $("kingdomRank").textContent = "Vest account cost target";
-  $("kingdomNet").textContent = usd(target);
+  const target = prefs.amount;
+  const profit = net * prefs.rate;
+  const b = recoveryBuild(profit, target);
+  // Seven full courses and five narrowing gable courses: exactly 100 bricks.
+  const courses = [10,10,10,10,10,10,10,10,8,6,4,2];
+  let bricks = "", i = 0;
+  courses.forEach((columns, row) => {
+    for (let col = 0; col < columns; col++, i++) {
+      const x = 50 + (10 - columns) * 15 + col * 30, y = 266 - row * 18;
+      const fraction = Math.max(0, Math.min(1, (b.earned - i * b.unit) / b.unit));
+      bricks += `<g><title>Brick ${i + 1}: ${gbp(b.unit)} · ${Math.round(fraction * 100)}% earned</title><rect x="${x}" y="${y}" width="27" height="15" rx="2" fill="#182a30" stroke="#2b4147"/>${fraction > 0 ? `<rect x="${x}" y="${y}" width="${27 * fraction}" height="15" rx="2" fill="#54cba5"/>` : ""}</g>`;
+    }
+  });
+  stage.innerHTML = `<svg class="build-wall" viewBox="0 0 400 320" role="img" aria-label="House worth ${gbp(target)}: ${b.complete} of 100 bricks built"><path d="M38 150 L198 48 L360 150 M45 153 V287 H355 V153" fill="none" stroke="${b.progress >= 1 ? '#54cba5' : '#567077'}" stroke-width="2" stroke-linejoin="round"/>${bricks}<path d="M174 283 V231 H224 V283 M84 186 H130 V220 H84 Z M268 186 H314 V220 H268 Z" fill="none" stroke="#91aaa9" stroke-width="2" opacity=".55"/><path d="M25 287 H375" stroke="#5d767b" stroke-width="3"/><text x="200" y="310" text-anchor="middle" fill="#9aadb3" font-size="11" letter-spacing="1">${b.complete} / 100 BRICKS · ${gbp(b.unit)} EACH</text></svg>`;
+  $("kingdomRank").textContent = "The complete house · Vest account costs";
+  $("kingdomNet").textContent = gbp(target);
   $("kingdomNet").className = "kingdom-net neutral";
   $("kingdomNextLabel").textContent = "Account costs recovered";
   $("kingdomNextPct").textContent = `${(b.progress * 100).toFixed(1)}%`;
   $("kingdomBarFill").style.width = `${b.progress * 100}%`;
-  $("kingdomNextGoal").textContent = `${usd(b.remaining)} remaining · ${usd(net)} imported net P&L`;
-  $("kingdomMilestones").innerHTML = `<p class="build-caption">One brick = ${usd(b.unit)} in cumulative net profit. Green days add progress; losses take it back. The last brick covers the exact balance.</p><p class="build-caption">Saved cost target: ${gbp(prefs.amount)} at $1 = £${prefs.rate}. Includes only imported Vest trading results after fees; excludes funding and payouts. Account purchase total is entered separately.</p>${net < 0 ? `<p class="build-deficit">${usd(-net)} below trading break-even. No recovery bricks earned yet.</p>` : ''}`;
+  $("kingdomNextGoal").textContent = `${gbp(b.remaining)} remaining · ${gbp(profit)} imported net P&L`;
+  $("kingdomMilestones").innerHTML = `<p class="build-caption">100 bricks build the whole house. Each ${gbp(b.unit)} of cumulative net profit adds a brick; losses reduce progress.</p><p class="build-caption">Based on imported Vest trades after fees, converted at $1 = £${prefs.rate}. Excludes funding and payouts. Does not reset monthly.</p>${profit < 0 ? `<p class="build-deficit">${gbp(-profit)} below trading break-even. The house starts building once net profit turns positive.</p>` : ''}`;
 }
 
 function renderStats(s) {
