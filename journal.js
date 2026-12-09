@@ -441,6 +441,7 @@ async function saveRecoveryTarget(event) {
     if (_session?.user?.id !== userId) return;
     _session.user = data.user;
     renderRecoveryTarget();
+    renderFarm();
     status.textContent = "Account target saved.";
   } catch (error) {
     if (_session?.user?.id === userId) status.textContent = `Not saved: ${error.message}`;
@@ -628,141 +629,60 @@ function renderGoalPath(pnl) {
 
 /* ---------- The Build (all-time P&L brought to life: foundation → topped out) ---------- */
 
-// The tower rises across this all-time-net range: bare frame at/below FLOOR,
-// fully topped out at/above TOP. Breakeven (0) lands a third of the way up —
-// the goal is to build out of the hole and top the tower out.
-const BUILD_FLOOR = -50000;
-const BUILD_TOP = 75000;
-
-const BUILD_STAGES = [
-  { t: 0,     name: "Foundation" },
-  { t: 5000,  name: "Framing" },
-  { t: 15000, name: "Walls Up" },
-  { t: 25000, name: "Roof On" },
-  { t: 50000, name: "Windows In" },
-  { t: 75000, name: "Topped Out" },
-];
-
-// Two-layer brick tower: a dashed blueprint outline (always visible) and a
-// brick-filled twin, revealed bottom-up by a CSS mask as net climbs. The gold
-// roof only fades in once fully topped out.
-const BUILD_SVG = `
-  <svg class="ki-island ki-red" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid meet">
-    <rect x="40" y="60" width="120" height="210" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
-    <line x1="40" y1="95" x2="160" y2="95" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
-    <line x1="40" y1="130" x2="160" y2="130" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
-    <line x1="40" y1="165" x2="160" y2="165" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
-    <line x1="40" y1="200" x2="160" y2="200" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
-    <line x1="40" y1="235" x2="160" y2="235" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
-    <polygon points="30,60 170,60 100,25" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <line x1="10" y1="270" x2="190" y2="270" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>
-  </svg>
-  <svg class="ki-island ki-green" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid meet">
-    <defs>
-      <pattern id="brickFill" width="24" height="12" patternUnits="userSpaceOnUse">
-        <rect width="24" height="12" fill="#7a3d22"/>
-        <rect x="0.5" y="0.5" width="10" height="5" rx="0.6" fill="#c9752f"/>
-        <rect x="12.5" y="0.5" width="10" height="5" rx="0.6" fill="#c9752f"/>
-        <rect x="6.5" y="6.5" width="10" height="5" rx="0.6" fill="#c9752f"/>
-        <rect x="18.5" y="6.5" width="4.5" height="5" rx="0.6" fill="#c9752f"/>
-        <rect x="-5.5" y="6.5" width="4.5" height="5" rx="0.6" fill="#c9752f"/>
-      </pattern>
-    </defs>
-    <rect x="40" y="60" width="120" height="210" fill="url(#brickFill)" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>
-    <rect x="55" y="75" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="129" y="75" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="55" y="110" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="129" y="110" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="55" y="145" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="129" y="145" width="16" height="20" rx="2" fill="#0d0f13" opacity="0.85"/>
-    <rect x="55" y="180" width="16" height="20" rx="2" fill="#f0cf6e" opacity="0.9"/>
-    <rect x="129" y="180" width="16" height="20" rx="2" fill="#f0cf6e" opacity="0.9"/>
-    <rect x="55" y="215" width="16" height="20" rx="2" fill="#f0cf6e" opacity="0.9"/>
-    <rect x="129" y="215" width="16" height="20" rx="2" fill="#f0cf6e" opacity="0.9"/>
-    <rect x="80" y="245" width="40" height="25" rx="2" fill="#0d0f13" opacity="0.9"/>
-  </svg>
-  <svg class="ki-island ki-roof" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid meet">
-    <polygon points="30,60 170,60 100,20" fill="#d8b34a"/>
-    <polygon points="30,60 170,60 100,20" fill="none" stroke="#0d0f13" stroke-width="1.5"/>
-  </svg>
-`;
-
-function buildProgress(net) {
-  if (net <= BUILD_FLOOR) return 0;
-  if (net >= BUILD_TOP) return 1;
-  return (net - BUILD_FLOOR) / (BUILD_TOP - BUILD_FLOOR);
+// Each brick is an equal profit milestone; the final brick may be smaller.
+// Losses reduce earned bricks. Account purchase costs define the whole build.
+function recoveryBuild(net, target) {
+  const unit = Math.max(250, Math.ceil(target / 200 / 250) * 250);
+  const count = Math.ceil(target / unit);
+  const earned = Math.max(0, Math.min(target, net));
+  return { unit, count, earned, progress: earned / target,
+    complete: Math.min(count, Math.floor(earned / unit) + (earned === target && target % unit > 0 ? 1 : 0)),
+    remaining: Math.max(0, target - net) };
 }
 
-function renderFarm(net) {
+function renderFarm() {
   const stage = $("kingdomStage");
   if (!stage) return;
-  net = Number(net) || 0;
-
-  let scene = stage.querySelector(".ki-scene");
-  if (!scene) {
-    scene = document.createElement("div");
-    scene.className = "ki-scene ki-build";
-    scene.innerHTML = BUILD_SVG;
-    stage.appendChild(scene);
+  const panel = stage.closest(".panel-kingdom");
+  if (panel) panel.hidden = state.broker !== "vest";
+  if (state.broker !== "vest") return;
+  const prefs = recoverySettings();
+  const net = state.recoveryNet;
+  const usd = n => new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"}).format(n);
+  const gbp = n => new Intl.NumberFormat("en-GB", {style:"currency", currency:"GBP"}).format(n);
+  $("kingdomSub").textContent = "Brick by brick · recovering your Vest account costs";
+  if (!prefs || !Number.isFinite(net)) {
+    stage.innerHTML = '<div class="build-empty">Your next chapter starts here.</div>';
+    $("kingdomRank").textContent = prefs ? "Awaiting trade data" : "Set your account cost target above";
+    $("kingdomNet").textContent = "—";
+    $("kingdomBarFill").style.width = "0%";
+    $("kingdomNextLabel").textContent = "Account costs recovered";
+    $("kingdomNextPct").textContent = "—";
+    $("kingdomNextGoal").textContent = "";
+    $("kingdomMilestones").textContent = "";
+    return;
   }
-
-  // The tower fills from the ground up as net climbs FLOOR → TOP.
-  const progress = buildProgress(net);
-  const tide = progress * 100;
-  const green = scene.querySelector(".ki-green");
-  let mask;
-  if (progress <= 0) {
-    mask = "linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0))";
-  } else if (progress >= 1) {
-    mask = "linear-gradient(#000, #000)";
-  } else {
-    mask = `linear-gradient(to top, #000 ${Math.max(0, tide - 10).toFixed(1)}%, `
-      + `rgba(0,0,0,0) ${Math.min(100, tide + 4).toFixed(1)}%)`;
+  const target = prefs.amount / prefs.rate;
+  const b = recoveryBuild(net, target);
+  const cols = 12, rows = Math.ceil(b.count / cols);
+  let bricks = "";
+  for (let i = 0; i < b.count; i++) {
+    const row = Math.floor(i / cols), col = i % cols;
+    const x = 14 + col * 30 + (row % 2 ? 14 : 0), y = 52 + (rows - 1 - row) * 16;
+    const value = Math.min(b.unit, target - i * b.unit);
+    const fraction = Math.max(0, Math.min(1, (b.earned - i * b.unit) / value));
+    bricks += `<g><title>Brick ${i + 1}: ${usd(value)} · ${Math.round(fraction * 100)}% earned</title><rect x="${x}" y="${y}" width="27" height="12" rx="2" fill="#182a30" stroke="#2b4147"/>${fraction > 0 ? `<rect x="${x}" y="${y}" width="${27 * fraction}" height="12" rx="2" fill="#54cba5"/>` : ""}</g>`;
   }
-  green.style.webkitMaskImage = mask;
-  green.style.maskImage = mask;
-
-  const roof = scene.querySelector(".ki-roof");
-  if (roof) roof.style.opacity = progress >= 1 ? "1" : "0";
-
-  // ── Side panel ──
-  const netEl = $("kingdomNet");
-  netEl.textContent = fmt.money(net);
-  netEl.className = "kingdom-net " + signClass(net);
-
-  const unlocked = BUILD_STAGES.filter(m => net >= m.t);
-  $("kingdomRank").textContent =
-    net < 0 ? "Excavating" : (unlocked.length ? unlocked[unlocked.length - 1].name : "Cleared Site");
-
-  const next = BUILD_STAGES.find(m => m.t > net);
-  const barFill = $("kingdomBarFill");
-  if (net < 0) {
-    const rec = Math.max(0, Math.min(1, (net - BUILD_FLOOR) / (0 - BUILD_FLOOR)));
-    barFill.style.width = (rec * 100).toFixed(1) + "%";
-    $("kingdomNextLabel").textContent = "Back to ground level";
-    $("kingdomNextPct").textContent = Math.round(rec * 100) + "%";
-    $("kingdomNextGoal").textContent = `Fill ${fmt.money(-net, { sign: false })} to break even`;
-    $("kingdomSub").textContent = "Below ground — trade it back to level";
-  } else if (!next) {
-    barFill.style.width = "100%";
-    $("kingdomNextLabel").textContent = "Build complete";
-    $("kingdomNextPct").textContent = "100%";
-    $("kingdomNextGoal").textContent = "🏗️ Topped out";
-    $("kingdomSub").textContent = "Fully built — the whole tower stands";
-  } else {
-    const prev = [...BUILD_STAGES].reverse().find(m => m.t <= net)?.t ?? 0;
-    const segFrac = Math.max(0, Math.min(1, (net - prev) / (next.t - prev)));
-    barFill.style.width = (segFrac * 100).toFixed(1) + "%";
-    $("kingdomNextLabel").textContent = "Next";
-    $("kingdomNextPct").textContent = Math.round(segFrac * 100) + "%";
-    $("kingdomNextGoal").textContent = `${fmt.money(next.t - net, { sign: false })} to ${next.name}`;
-    $("kingdomSub").textContent = "Build it up with clean profit";
-  }
-
-  $("kingdomMilestones").innerHTML = BUILD_STAGES.map(m => {
-    const cls = net >= m.t ? "unlocked" : (m === next ? "target" : "");
-    return `<span class="km-chip ${cls}"><span class="km-ico" aria-hidden="true"></span>${m.name} · ${fmt.money(m.t, { sign: false, compact: true })}</span>`;
-  }).join("");
+  const height = 88 + rows * 16;
+  stage.innerHTML = `<svg class="build-wall" viewBox="0 0 400 ${height}" role="img" aria-label="${b.complete} of ${b.count} profit bricks earned"><text x="14" y="25" fill="#9aadb3" font-size="11" letter-spacing="2">THE FOUNDATION OF YOUR COMEBACK</text>${bricks}<path d="M10 ${height - 28} H390" stroke="#5d767b" stroke-width="2"/><text x="14" y="${height - 8}" fill="#9aadb3" font-size="10">${b.complete} / ${b.count} BRICKS</text><text x="385" y="${height - 8}" text-anchor="end" fill="${b.progress >= 1 ? '#54cba5' : '#9aadb3'}" font-size="10">${b.progress >= 1 ? 'BUILD COMPLETE' : 'ONE MILESTONE AT A TIME'}</text></svg>`;
+  $("kingdomRank").textContent = "Vest account cost target";
+  $("kingdomNet").textContent = usd(target);
+  $("kingdomNet").className = "kingdom-net neutral";
+  $("kingdomNextLabel").textContent = "Account costs recovered";
+  $("kingdomNextPct").textContent = `${(b.progress * 100).toFixed(1)}%`;
+  $("kingdomBarFill").style.width = `${b.progress * 100}%`;
+  $("kingdomNextGoal").textContent = `${usd(b.remaining)} remaining · ${usd(net)} imported net P&L`;
+  $("kingdomMilestones").innerHTML = `<p class="build-caption">One brick = ${usd(b.unit)} in cumulative net profit. Green days add progress; losses take it back. The last brick covers the exact balance.</p><p class="build-caption">Saved cost target: ${gbp(prefs.amount)} at $1 = £${prefs.rate}. Includes only imported Vest trading results after fees; excludes funding and payouts. Account purchase total is entered separately.</p>${net < 0 ? `<p class="build-deficit">${usd(-net)} below trading break-even. No recovery bricks earned yet.</p>` : ''}`;
 }
 
 function renderStats(s) {

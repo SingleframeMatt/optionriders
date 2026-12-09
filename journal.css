@@ -1538,3 +1538,16 @@ body.is-private #recoverySummary, body.is-private #recoveryProgress { filter: bl
 .panel-trades.journal-disclosure > summary { padding: 16px 18px; margin-bottom: 0; }
 .panel-trades.journal-disclosure .table-wrap { max-height: 360px; }
 body.is-account-loading > .journal-disclosure { visibility: hidden; }
+
+/* Compact recovery wall: one truthful profit milestone per brick. */
+.panel-kingdom .kingdom-stage { flex: 1 1 400px; min-width: 0; padding: 18px; background: #0a1219; }
+.panel-kingdom .kingdom-wrap { align-items: center; gap: 28px; }
+.panel-kingdom .kingdom-side { flex: 1 1 320px; min-width: 0; }
+.panel-kingdom .build-wall { width: 100%; max-width: 500px; max-height: 320px; }
+.panel-kingdom .kingdom-milestones { display: block; }
+.build-caption { color: var(--text-secondary); font-size: 12px; line-height: 1.6; margin: 8px 0; }
+.build-deficit { color: #f08a8a; font-size: 12px; line-height: 1.5; }
+.build-empty { color: var(--text-secondary); padding: 40px 10px; }
+.panel-kingdom .kingdom-bar { background: #182a30; }
+.panel-kingdom .kingdom-bar-fill { background: #54cba5; }
+.panel-kingdom .kingdom-net { font-size: clamp(24px, 3vw, 36px); }
