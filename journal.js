@@ -404,6 +404,15 @@ function recoverySettings() {
   return value && Number.isFinite(value.amount) && value.amount > 0 && value.amount <= 999999999.99
     && Number.isFinite(value.rate) && value.rate > 0 && value.rate <= 1000 ? value : null;
 }
+function recoveryProfit() {
+  if (!Number.isFinite(state.recoveryNet)) return null;
+  const start = recoverySettings()?.startDate;
+  return start ? state.lastEquity.filter(p => p.date >= start).reduce((sum, p) => sum + p.pnl, 0) : state.recoveryNet;
+}
+function recoveryPeriod() {
+  const start = recoverySettings()?.startDate;
+  return start ? `Vest · since ${start}` : "Vest · all imported history";
+}
 function renderRecoveryTarget() {
   const panel = $("recoveryPanel");
   if (!panel) return;
@@ -416,7 +425,9 @@ function renderRecoveryTarget() {
     $("recoveryNote").textContent = "Your account purchase costs, separate from your monthly goal.";
     return;
   }
-  const net = Number.isFinite(state.recoveryNet) ? state.recoveryNet * prefs.rate : null;
+  const profit = recoveryProfit();
+  const net = Number.isFinite(profit) ? profit * prefs.rate : null;
+  $("recoveryPeriod").textContent = recoveryPeriod();
   $("recoverySummary").textContent = net === null ? `${pounds(prefs.amount)} target · awaiting trade data`
     : `${pounds(net)} net profit · ${pounds(Math.max(0, prefs.amount - net))} remaining of ${pounds(prefs.amount)}`;
   $("recoveryProgress").value = net === null ? 0 : Math.max(0, Math.min(100, net / prefs.amount * 100));
@@ -424,6 +435,7 @@ function renderRecoveryTarget() {
   if (!$("recoveryForm").contains(document.activeElement)) {
     $("recoveryAmount").value = prefs.amount;
     $("recoveryRate").value = prefs.rate;
+    $("recoveryStart").value = prefs.startDate || "";
   }
 }
 async function saveRecoveryTarget(event) {
@@ -432,11 +444,13 @@ async function saveRecoveryTarget(event) {
   if (button.disabled || !$("recoveryForm").reportValidity()) return;
   const amount = Number($("recoveryAmount").value), rate = Number($("recoveryRate").value);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999.99 || !Number.isFinite(rate) || rate <= 0 || rate > 1000) return;
+  const startDate = $("recoveryStart").value;
+  if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return;
   const userId = _session?.user?.id;
   button.disabled = true;
   try {
     if (!_supabase || !userId) throw new Error("Sign in to save your target.");
-    const { data, error } = await _supabase.auth.updateUser({data:{journal_recovery_target:{amount:Math.round(amount * 100) / 100, rate}}});
+    const { data, error } = await _supabase.auth.updateUser({data:{journal_recovery_target:{amount:Math.round(amount * 100) / 100, rate, startDate}}});
     if (error) throw error;
     if (_session?.user?.id !== userId) return;
     _session.user = data.user;
@@ -646,9 +660,9 @@ function renderFarm() {
   if (panel) panel.hidden = state.broker !== "vest";
   if (state.broker !== "vest") return;
   const prefs = recoverySettings();
-  const net = state.recoveryNet;
+  const net = recoveryProfit();
   const gbp = n => new Intl.NumberFormat("en-GB", {style:"currency", currency:"GBP"}).format(n);
-  $("kingdomSub").textContent = "Brick by brick · recovering your Vest account costs";
+  $("kingdomSub").textContent = `Brick by brick · ${recoveryPeriod()}`;
   if (!prefs || !Number.isFinite(net)) {
     stage.innerHTML = '<div class="build-empty">Your next chapter starts here.</div>';
     $("kingdomRank").textContent = prefs ? "Awaiting trade data" : "Set your account cost target above";
@@ -681,7 +695,7 @@ function renderFarm() {
   $("kingdomNextPct").textContent = `${(b.progress * 100).toFixed(1)}%`;
   $("kingdomBarFill").style.width = `${b.progress * 100}%`;
   $("kingdomNextGoal").textContent = `${gbp(b.remaining)} remaining · ${gbp(profit)} imported net P&L`;
-  $("kingdomMilestones").innerHTML = `<p class="build-caption">100 bricks build the whole house. Each ${gbp(b.unit)} of cumulative net profit adds a brick; losses reduce progress.</p><p class="build-caption">Based on imported Vest trades after fees, converted at $1 = £${prefs.rate}. Excludes funding and payouts. Does not reset monthly.</p>${profit < 0 ? `<p class="build-deficit">${gbp(-profit)} below trading break-even. The house starts building once net profit turns positive.</p>` : ''}`;
+  $("kingdomMilestones").innerHTML = `<p class="build-caption">100 bricks build the whole house. Each ${gbp(b.unit)} of cumulative net profit adds a brick; losses reduce progress.</p><p class="build-caption">${recoveryPeriod()}. Based on imported trades after fees, converted at $1 = £${prefs.rate}. Excludes funding and payouts. Does not reset monthly.</p>${profit < 0 ? `<p class="build-deficit">${gbp(-profit)} below trading break-even. The house starts building once net profit turns positive.</p>` : ''}`;
 }
 
 function renderStats(s) {
