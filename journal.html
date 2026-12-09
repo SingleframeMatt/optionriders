@@ -75,19 +75,9 @@
     <span class="journal-status" id="statusLine">No data yet — Sync IBKR or import a file.</span>
   </div>
 
-  <section class="stat-grid">
+  <section class="stat-grid journal-key-stats">
     <div class="stat-card"><span class="stat-label">Net P&amp;L</span><span class="stat-value" id="netPnl" data-private>—</span></div>
-    <div class="stat-card">
-      <span class="stat-label">Zella Score</span>
-      <span class="stat-value" id="zellaScore" data-private>—</span>
-      <div class="score-bar" data-private><div class="score-bar-fill" id="scoreBarFill"></div><div class="score-bar-knob" id="scoreBarKnob"></div></div>
-    </div>
     <div class="stat-card"><span class="stat-label">Win Rate</span><span class="stat-value" id="winRate" data-private>—</span></div>
-    <div class="stat-card"><span class="stat-label">Profit Factor</span><span class="stat-value" id="profitFactor" data-private>—</span></div>
-    <div class="stat-card"><span class="stat-label">Expectancy</span><span class="stat-value" id="expectancy" data-private>—</span></div>
-    <div class="stat-card"><span class="stat-label">Avg Win / Loss</span><span class="stat-value" id="avgWinLoss" data-private>—</span></div>
-    <div class="stat-card"><span class="stat-label">Best / Worst</span><span class="stat-value" id="bestWorst" data-private>—</span></div>
-    <div class="stat-card"><span class="stat-label">Trades / Closes</span><span class="stat-value" id="tradeCount">—</span></div>
   </section>
 
   <section class="panel recovery-panel" id="recoveryPanel" hidden>
@@ -147,48 +137,9 @@
         </details>
       </div>
     </section>
-
-    <section class="panel panel-why">
-      <h2 class="why-eyebrow">The Bigger Picture</h2>
-      <div class="why-goal" data-private><strong id="whyMonthlyTarget">—</strong><span>/ month</span></div>
-      <div class="why-compound" data-private>
-        <div class="why-compound-label">Your target, broken down</div>
-        <div class="why-compound-row">
-          <div class="why-cstep"><div class="why-cstep-period">Day</div><div class="why-cstep-num" id="whyDailyTarget">—</div></div>
-          <div class="why-cstep"><div class="why-cstep-period">Week</div><div class="why-cstep-num" id="whyWeeklyTarget">—</div></div>
-          <div class="why-cstep"><div class="why-cstep-period">Month</div><div class="why-cstep-num" id="whyMonthTarget">—</div></div>
-          <div class="why-cstep"><div class="why-cstep-period">Year</div><div class="why-cstep-num why-gold" id="whyYearTarget">—</div></div>
-        </div>
-        <p class="why-compound-note" id="whyPlanNote"></p>
-      </div>
-
-      <div class="why-gate" data-private id="whyDailyGate"></div>
-
-      <details class="plan-disclosure why-plan-details">
-        <summary>Why I Trade</summary>
-        <h3 class="why-headline">Small steps. More freedom.</h3>
-      <div class="why-reasons">
-        <div class="why-reason"><span><b>Freedom</b> to choose how I spend my time</span></div>
-        <div class="why-reason"><span><b>Compounding</b> — small and steady beats a hero trade</span></div>
-        <div class="why-reason"><span><b>Retirement income</b> — built, not gambled for</span></div>
-      </div>
-      </details>
-    </section>
   </div>
 
   <section class="main-grid">
-    <aside class="panel panel-trades">
-      <div class="tabs">
-        <button class="tab is-active" data-tab="recent">Recent trades</button>
-        <button class="tab" data-tab="open">Open positions</button>
-      </div>
-      <div class="table-wrap">
-        <table class="journal-table" id="recentTradesTable">
-          <thead><tr><th>Close Date</th><th>Symbol</th><th class="num">Net P&amp;L</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </aside>
 
     <section class="panel panel-calendar">
       <div class="calendar-head">
@@ -212,6 +163,61 @@
       <div class="calendar-grid" id="calendarGrid"></div>
     </section>
   </section>
+
+    <details class="panel panel-trades journal-disclosure"><summary>Recent trades &amp; open positions</summary>
+      <div class="tabs">
+        <button class="tab is-active" data-tab="recent">Recent trades</button>
+        <button class="tab" data-tab="open">Open positions</button>
+      </div>
+      <div class="table-wrap">
+        <table class="journal-table" id="recentTradesTable">
+          <thead><tr><th>Close Date</th><th>Symbol</th><th class="num">Net P&amp;L</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+
+  <details class="panel journal-disclosure"><summary>More statistics</summary>
+  <div class="stat-grid">
+    <div class="stat-card">
+      <span class="stat-label">Zella Score</span>
+      <span class="stat-value" id="zellaScore" data-private>—</span>
+      <div class="score-bar" data-private><div class="score-bar-fill" id="scoreBarFill"></div><div class="score-bar-knob" id="scoreBarKnob"></div></div>
+    </div>
+    <div class="stat-card"><span class="stat-label">Profit Factor</span><span class="stat-value" id="profitFactor" data-private>—</span></div>
+    <div class="stat-card"><span class="stat-label">Expectancy</span><span class="stat-value" id="expectancy" data-private>—</span></div>
+    <div class="stat-card"><span class="stat-label">Avg Win / Loss</span><span class="stat-value" id="avgWinLoss" data-private>—</span></div>
+    <div class="stat-card"><span class="stat-label">Best / Worst</span><span class="stat-value" id="bestWorst" data-private>—</span></div>
+    <div class="stat-card"><span class="stat-label">Trades / Closes</span><span class="stat-value" id="tradeCount">—</span></div>
+  </div>
+  </details>
+
+    <details class="panel panel-why journal-disclosure"><summary>The Bigger Picture</summary>
+<div class="disclosure-content">
+      <div class="why-goal" data-private><strong id="whyMonthlyTarget">—</strong><span>/ month</span></div>
+      <div class="why-compound" data-private>
+        <div class="why-compound-label">Your target, broken down</div>
+        <div class="why-compound-row">
+          <div class="why-cstep"><div class="why-cstep-period">Day</div><div class="why-cstep-num" id="whyDailyTarget">—</div></div>
+          <div class="why-cstep"><div class="why-cstep-period">Week</div><div class="why-cstep-num" id="whyWeeklyTarget">—</div></div>
+          <div class="why-cstep"><div class="why-cstep-period">Month</div><div class="why-cstep-num" id="whyMonthTarget">—</div></div>
+          <div class="why-cstep"><div class="why-cstep-period">Year</div><div class="why-cstep-num why-gold" id="whyYearTarget">—</div></div>
+        </div>
+        <p class="why-compound-note" id="whyPlanNote"></p>
+      </div>
+
+      <div class="why-gate" data-private id="whyDailyGate"></div>
+
+      <details class="plan-disclosure why-plan-details">
+        <summary>Why I Trade</summary>
+        <h3 class="why-headline">Small steps. More freedom.</h3>
+      <div class="why-reasons">
+        <div class="why-reason"><span><b>Freedom</b> to choose how I spend my time</span></div>
+        <div class="why-reason"><span><b>Compounding</b> — small and steady beats a hero trade</span></div>
+        <div class="why-reason"><span><b>Retirement income</b> — built, not gambled for</span></div>
+      </div>
+      </details>
+    </div></details>
 
   <section class="panel panel-collapsible is-collapsed" id="equityPanel">
     <button class="panel-head panel-toggle" type="button" id="equityToggle" aria-expanded="false" aria-controls="equityBody">
@@ -267,11 +273,9 @@
     </div>
   </section>
 
-  <section class="panel panel-kingdom">
-    <div class="panel-head">
-      <h2>The Build</h2>
-      <span class="panel-sub" id="kingdomSub">Build it up with clean profit</span>
-    </div>
+  <details class="panel panel-kingdom journal-disclosure"><summary>The Build</summary>
+<div class="disclosure-content">
+    <p class="panel-sub" id="kingdomSub">Build it up with clean profit</p>
     <div class="kingdom-wrap" data-private>
       <div class="kingdom-stage" id="kingdomStage"></div>
       <div class="kingdom-side">
@@ -288,15 +292,15 @@
         <div class="kingdom-milestones" id="kingdomMilestones"></div>
       </div>
     </div>
-  </section>
+  </div></details>
 
-  <section class="panel panel-help">
-    <div class="panel-head"><h2>Import from Vest</h2></div>
+  <details class="panel panel-help journal-disclosure"><summary>Import from Vest</summary>
+<div class="disclosure-content">
     <p>Select an account in Vest, open <strong>Order History</strong> and export CSV. Use <strong>Import Vest CSV</strong> above. Repeat for each account; previously imported orders are skipped. Only executed orders are imported, including executed portions of cancelled orders. Export the full history to include entries and exits.</p>
-  </section>
+  </div></details>
 
-  <section class="panel panel-help">
-    <div class="panel-head"><h2>Auto-sync with IBKR (Flex Web Service)</h2></div>
+  <details class="panel panel-help journal-disclosure"><summary>Auto-sync with IBKR (Flex Web Service)</summary>
+<div class="disclosure-content">
     <ol class="help-list">
       <li>In IBKR Client Portal → <strong>Performance &amp; Reports</strong> → <strong>Flex Queries</strong> → create a <strong>Custom Flex Query</strong>. Section: <strong>Trades</strong>. Format: XML or CSV (both supported).</li>
       <li>Include: Symbol, AssetClass, DateTime, TradeDate, Quantity, TradePrice, Proceeds, IBCommission, FifoPnlRealized, Open/CloseIndicator, Buy/Sell.</li>
@@ -305,7 +309,7 @@
       <li>Click <strong>Sync IBKR</strong> — or flip the <strong>Auto</strong> toggle to poll every 15 min while this tab is open.</li>
       <li>Or for a one-off: click <strong>Import IBKR File</strong> and upload the CSV/XML you downloaded manually.</li>
     </ol>
-  </section>
+  </div></details>
 
   <!-- Settings modal -->
   <div class="day-modal" id="settingsModal" hidden>

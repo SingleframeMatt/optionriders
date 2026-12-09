@@ -1519,3 +1519,22 @@ body.is-account-loading > section, body.is-account-loading > .journal-plan-grid 
 .recovery-body progress[hidden] { display: none; }
 .recovery-body summary { cursor: pointer; font-size: 13px; color: var(--muted, #9295a5); }
 body.is-private #recoverySummary, body.is-private #recoveryProgress { filter: blur(8px); user-select: none; }
+
+/* Journal-first overview: optional detail stays out of the calendar's way. */
+.journal-key-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.journal-plan-grid, .main-grid { grid-template-columns: minmax(0, 1fr); }
+.main-grid .panel-calendar { margin-bottom: 0; }
+.journal-disclosure { display: block; }
+.journal-disclosure > summary {
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.journal-disclosure > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 5px; }
+.journal-disclosure[open] > summary { margin-bottom: 16px; }
+.journal-disclosure .stat-grid { margin-bottom: 0; }
+.panel-trades.journal-disclosure > summary { padding: 16px 18px; margin-bottom: 0; }
+.panel-trades.journal-disclosure .table-wrap { max-height: 360px; }
+body.is-account-loading > .journal-disclosure { visibility: hidden; }
